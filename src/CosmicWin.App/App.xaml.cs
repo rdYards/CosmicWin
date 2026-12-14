@@ -36,6 +36,7 @@ public partial class App : Application
     private IpcServer _ipcServer = null!;
     private IpcCommandHandler _ipcHandler = null!;
     private HwndSource? _messageHookSource;
+    private Mutex? _instanceMutex;
 
     // Set as soon as shutdown begins: guards queued BeginInvoke handlers.
     private volatile bool _shuttingDown;
@@ -72,6 +73,23 @@ public partial class App : Application
             if (cmdArgs.Length > 1 && IpcCommandHandler.IsCliVerb(cmdArgs[1]))
             {
                 IpcCommandHandler.RunCliClient(cmdArgs.Skip(1));
+                Shutdown(0);
+                return;
+            }
+
+            // One instance per session: two sets of hooks would fight over every window.
+            // (A dev instance started with COSMICWIN_INSTANCE has its own name.)
+            _instanceMutex = new Mutex(initiallyOwned: true, $@"Local\CosmicWin-{IpcServer.PipeName}", out bool firstInstance);
+            if (!firstInstance)
+            {
+                _instanceMutex.Dispose();
+                _instanceMutex = null;
+                Logger.Instance.Info("Another instance is already running, exiting.");
+                MessageBox.Show(
+                    "CosmicWin is already running.\n\n" +
+                    "Look for its icon in the notification area next to the clock " +
+                    "(it may be behind the ^ arrow).",
+                    "CosmicWin", MessageBoxButton.OK, MessageBoxImage.Information);
                 Shutdown(0);
                 return;
             }
@@ -213,6 +231,7 @@ public partial class App : Application
         {
             _ipcServer?.Dispose();
             _messageHookSource?.Dispose();
+            _instanceMutex?.Dispose();
 
             // Release hooks first so no shortcut fires during teardown
             _mouseHook?.Dispose();
