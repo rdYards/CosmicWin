@@ -1,224 +1,85 @@
-# HyprWin — Hyprland-Inspired Tiling Window Manager for Windows 11
+# CosmicWin
 
-> **Fork notice.** This is a fork of [IIPikx/hyprwin](https://github.com/IIPikx/hyprwin) being
-> reworked into a slim tiling window manager modelled on COSMIC's tiling, able to run on
-> managed PCs. Compared with upstream it runs **without administrator rights** and no longer
-> ships the installer, hardware temperature sensors or the tray-icon mirror in the top bar.
-> Elevated windows (Task Manager, admin terminals) are not tiled.
+**COSMIC-style tiling for Windows 10 and 11.** A keyboard-driven tiling window manager that
+aims to bring the tiling experience of the [COSMIC desktop](https://system76.com/cosmic) to
+Windows: auto-tiling per workspace, window stacks, tree-aware move and swap, and drag-to-tile.
 
-A powerful, customizable tiling window manager for Windows 10/11 that brings the Hyprland experience to the Windows desktop. Built with C# / .NET 8 and WPF.
+It runs as an ordinary user process (no administrator rights, no drivers, no installer), so
+it can be used on managed work machines. See
+[docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it touches.
 
-## Features
+> **Status: early.** The foundation works today (tiling, workspaces, keybinds). The
+> COSMIC-specific behaviour is the roadmap below, not yet the shipped feature set. The code,
+> executable and config still carry the name of the project it started from, HyprWin; that
+> rename is pending.
 
-### Mouse Tiling (Hyprland Parity)
-- **SUPER + Left Click + Drag** — Drag a window and drop it onto another window to instantly swap places in the tiling layout.
-- **SUPER + Right Click + Drag** — Click and drag within any tiled window to dynamically resize its BSP split in real-time.
+CosmicWin is an independent project. It is not affiliated with or endorsed by System76 or
+the COSMIC desktop.
 
-### Special Workspace (Scratchpad)
-- **SUPER + S** — Toggle the special overlay workspace on the current monitor.
-- **SUPER + SHIFT + S** — Move the currently focused window into/out of the scratchpad.
+## Roadmap
 
-### Master/Stack Layout Mode
-- **SUPER + SPACE** — Toggle between **Dwindle (BSP)** layout and **Master/Stack** layout.
-- Configurable `master_ratio` (default 0.55) and dynamic stack splitting.
+| | COSMIC behaviour | State |
+|---|---|---|
+| 1 | Unelevated operation, safe on managed PCs | Done |
+| 2 | Tiling maths in a pure, unit-tested library | Done |
+| 3 | Slim down: remove top bar, system menu, settings GUI, gaming mode, touchpad gestures | Next |
+| 4 | N-ary tiling tree (groups with any number of children) | Planned |
+| 5 | Per-workspace auto-tile toggle with floating exceptions | Planned |
+| 6 | Stacks: several windows tabbed in one tile | Planned |
+| 7 | Tree-aware focus, move and swap, orientation toggle | Planned |
+| 8 | Drag-to-tile with drop-zone hints and an active-window hint | Planned |
+| 9 | COSMIC keybinding preset | Planned |
 
-### Visual Polish & Themes
-- **Multi-color Animated Gradient Borders** — specify 2+ hex colors (`border_active_gradient`) with static angle or continuous real-time rotation (`border_angle_speed`).
-- **Inactive Window Dimming** — automatically dim unfocused windows (`inactive_opacity = 0.85`) for focus clarity.
-- **16+ Built-in Theme Presets** — Catppuccin Mocha/Macchiato/Latte, Tokyo Night, Gruvbox, Nord, Dracula, Rosé Pine, Kanagawa, etc.
+## What works today
 
-### IPC Server & CLI (`hyprwinctl`)
-- **Named Pipe Server** at `\\.\pipe\hyprwin-ipc` for scripts, Stream Deck, and external widgets.
-- **CLI Commands**:
-  - `hyprwinctl dispatch workspace <N>`
-  - `hyprwinctl dispatch movetoworkspace <N>`
-  - `hyprwinctl dispatch togglespecialworkspace`
-  - `hyprwinctl dispatch togglelayout`
-  - `hyprwinctl dispatch fullscreen`
-  - `hyprwinctl dispatch togglefloat`
-  - `hyprwinctl dispatch closewindow`
-  - `hyprwinctl get activewindow` (JSON)
-  - `hyprwinctl reload`
-  - `hyprwinctl version`
+- **Automatic tiling**: each new window splits the focused one (binary dwindle layout), with
+  configurable gaps and a master/stack alternative.
+- **Workspaces**: independent workspaces per monitor plus a scratchpad overlay.
+- **Keyboard and mouse control**: focus, move, resize, float, fullscreen, swap by dragging.
+- **Active-window border**, window rules, per-process exclusions.
+- **TOML config with live reload**, and a small CLI over a per-user named pipe.
+- Elevated windows (Task Manager, admin terminals) are left alone, because Windows does not
+  let an unelevated process move them.
 
-### Window Tiling
-- **BSP (Binary Space Partitioning) Layout** — intelligent dwindle-style tiling that preserves split ratios
-- **Multi-Monitor Support** — each monitor has independent workspaces with seamless cross-monitor window moves
-- **Virtual Workspaces** — up to N configurable workspaces per monitor with instant switching
-- **DeferWindowPos Batch Positioning** — all window moves are batched into a single DWM recomposition pass for smooth tiling
-- **Auto-Float** — popups, dialogs, and fullscreen windows are automatically floated
-- **Window Rules** — Hyprland-style `windowrule` for per-app behavior (float, opacity, workspace, size, position)
+Still present from the original project and scheduled for removal in step 3: a top bar that
+replaces the taskbar, a system menu, a settings window, gaming mode and touchpad gestures.
 
-### Robust Window Closing (SUPER+Q)
-- **Proactive BSP Removal** — window is immediately removed from the tiling tree before `WM_CLOSE` is sent, eliminating "ghost node" bugs and layout glitches
-- **Smart Escalation** — only force-kills processes that are truly hung (`IsHungAppWindow`), never kills apps showing save dialogs or confirmation prompts
-- **Auto Re-Integration** — if a window survives the close (user cancels a dialog), it is automatically re-discovered and re-tiled when it regains focus
+### Default shortcuts
 
-### Gaming Mode
-- **Auto-Detection** — automatically detects fullscreen games and activates performance mode
-- **Suspend Animations** — disables window animations during gaming to eliminate micro-stutters
-- **Suspend Border** — hides the border overlay to reduce GPU overhead
-- **Reduced Polling** — lowers system info polling frequency from 2s to 10s during gaming
-- **Custom Game List** — optionally specify process names that should always trigger gaming mode
+`SUPER` is the Windows key. These are the inherited defaults and will change when the
+COSMIC preset lands.
 
-### Laptop Support
-- **Touchpad Gestures** — 3-finger (or 4-finger) swipe gestures for workspace switching and window management via Windows Precision Touchpad raw HID input
-  - Swipe left/right → switch workspaces
-  - Swipe down → minimize all windows
-  - Configurable finger count and gesture-to-action mapping
-  - Automatic detection — works if a Precision Touchpad is present, gracefully disabled otherwise
-- **Battery Module** — displays battery percentage, charging status, and dynamic icons in the Top Bar and System Menu
-- **Brightness Control** — adjust monitor brightness directly from the System Menu (DDC/CI monitors)
-
-### Top Bar (Taskbar Replacement)
-- **Fully Customizable** — configurable height, position (top/bottom), font, font size, colors
-- **Modular Design** — enable/disable individual modules: `workspaces`, `clock`, `tray`, `cpu`, `cpu_temp`, `gpu`, `gpu_temp`, `memory`, `volume`, `network`, `battery`
-- **Workspace Indicators** — clickable workspace pills with customizable active/inactive symbols
-- **Clock with Calendar** — click the clock to open a calendar popup
-- **Battery Module** — displays battery percentage and charging status (laptops)
-- **Fullscreen Auto-Hide** — automatically hides when a fullscreen app is detected
-
-### System Menu (macOS Control Center Style)
-- **Quick Toggles** — Wi-Fi, Bluetooth, Focus Mode, Nearby Sharing in a grid layout
-- **Now Playing** — media controls with track title, artist, and play/pause/skip
-- **Brightness Slider** — adjust monitor brightness directly (DDC/CI monitors)
-- **Volume Slider** — adjust system volume with mute toggle
-- **Network Status** — shows connected network name and type (Wi-Fi/Ethernet)
-- **Battery Card** — battery percentage, charging status, and dynamic icon
-- **Quick Actions** — Display Settings, Windows Settings, Power options
-- **Segoe Fluent Icons** — modern Windows 11 iconography throughout
-
-### Settings Window
-- **General** — terminal command, workspace mode, workspace count, autostart
-- **Layout** — inner/outer gaps, border size, corner rounding, master ratio
-- **Theme** — theme preset selection, icon themes, active/inactive border colors, inactive opacity, top bar bg/fg/accent
-- **Top Bar** — enable/disable, height, position, font, font size, module selection
-- **Animations** — enable/disable, move duration, presets, bezier curves
-- **Gaming Mode** — auto-detect toggle, suspend animations, suspend border
-- **Exclusions** — comma-separated process names to exclude from tiling
-- **Live Reload** — changes are applied immediately via TOML file watcher
-
-### Keyboard & Mouse Shortcuts
-
-### Mouse Actions
 | Shortcut | Action |
-|----------|--------|
-| `SUPER + LMB Drag` | Drag window and drop over another to swap positions |
-| `SUPER + RMB Drag` | Live interactive BSP resize of the window boundary |
-
-### Window Focus
-| Shortcut | Action |
-|----------|--------|
+|---|---|
 | `SUPER + ←/→/↑/↓` | Focus window in direction |
-
-### Window Movement
-| Shortcut | Action |
-|----------|--------|
 | `SUPER + SHIFT + ←/→/↑/↓` | Swap window in direction / move to adjacent monitor |
-
-### Window Resize
-| Shortcut | Action |
-|----------|--------|
-| `SUPER + CTRL + ←/→/↑/↓` | Resize focused window (hold for continuous) |
-
-### Window Actions
-| Shortcut | Action |
-|----------|--------|
-| `SUPER + Q` | Close focused window (proactive BSP removal) |
+| `SUPER + CTRL + ←/→/↑/↓` | Resize focused window |
+| `SUPER + Q` | Close window |
 | `SUPER + T` | Toggle floating |
 | `SUPER + F` | Toggle fullscreen |
-| `SUPER + M` | Minimize focused window |
-| `SUPER + SHIFT + M` | Restore minimized windows on the active workspace |
-| `SUPER + D` | Toggle minimize/restore all windows on the active workspace |
-
-### Workspaces & Scratchpad
-| Shortcut | Action |
-|----------|--------|
-| `SUPER + 1/2/3` | Switch to workspace 1/2/3 |
-| `SUPER + SHIFT + 1/2/3` | Move window to workspace 1/2/3 |
-| `SUPER + S` | Toggle special scratchpad workspace overlay |
-| `SUPER + SHIFT + S` | Move window to special scratchpad workspace |
-
-### Layout
-| Shortcut | Action |
-|----------|--------|
-| `SUPER + SPACE` | Toggle layout between Dwindle (BSP) and Master/Stack |
-| `SUPER + X` | Set split to horizontal (side-by-side) |
-| `SUPER + Y` | Set split to vertical (stacked) |
-| `SUPER + SHIFT + X` | Mirror workspace horizontally |
-| `SUPER + SHIFT + Y` | Mirror workspace vertically |
-
-### Launch
-| Shortcut | Action |
-|----------|--------|
+| `SUPER + 1/2/3` | Switch workspace |
+| `SUPER + SHIFT + 1/2/3` | Move window to workspace |
+| `SUPER + S` | Toggle scratchpad |
+| `SUPER + SPACE` | Toggle dwindle / master-stack layout |
 | `SUPER + RETURN` | Launch terminal |
-| `SUPER + E` | Launch File Explorer |
-| `SUPER + I` | Launch Windows Settings |
-| `SUPER + B` | Launch default browser |
-| `SUPER + SHIFT + C` | PowerToys Color Picker |
-| `CTRL + SHIFT + ESC` | Task Manager |
+| `SUPER + drag (left button)` | Drop a window on another to swap them |
+| `SUPER + drag (right button)` | Resize the split under the pointer |
+| `CTRL + ALT + SHIFT + Q` | **Panic key**: quit and put every window back |
 
-### Touchpad Gestures (Laptops)
-| Gesture | Default Action |
-|---------|---------------|
-| 3-finger swipe left | Switch to previous workspace |
-| 3-finger swipe right | Switch to next workspace |
-| 3-finger swipe down | Minimize all windows |
+### Configuration
 
-### System
-| Shortcut | Action |
-|----------|--------|
-| Win key (suppressed) | Start menu via top bar button |
-| `WIN + R` | Run dialog (passthrough) |
-| `WIN + SPACE` | Input language switch (passthrough) |
-
-## Configuration
-
-Config file: `%APPDATA%\HyprWin\hyprwin.toml`
-
-The config file is auto-generated on first run with inline documentation. Changes are applied instantly — no restart needed.
-
-### Key Sections
-
-```toml
-[general]           # Workspace count, terminal, workspace mode, autostart
-[keybinds]          # All keyboard shortcuts
-[animations]        # Animation styles, durations, easing curves
-[layout]            # Gaps, border size, corner rounding
-[theme]             # Colors (Catppuccin Mocha default)
-[top_bar]           # Bar height, position, font, modules
-[gaming]            # Gaming mode: auto-detect, suspend animations/border
-[touchpad]          # Touchpad gestures: finger count, swipe actions
-[exclude]           # Process/class exclusion lists
-[[launch]]          # Custom launch shortcuts
-[[window_rule]]     # Per-window behavior rules
-[[bezier]]          # Custom easing curves
-```
-
-### Touchpad Configuration
-
-```toml
-[touchpad]
-enabled     = true              # Enable touchpad gesture detection
-fingers     = 3                 # Finger count for swipe gestures (3 or 4)
-swipe_left  = "workspace_prev"  # Switch to previous workspace
-swipe_right = "workspace_next"  # Switch to next workspace
-swipe_up    = "none"            # No action
-swipe_down  = "minimize_all"    # Minimize all windows on current workspace
-```
-
-Available actions: `workspace_prev`, `workspace_next`, `minimize_all`, `none`
+`%APPDATA%\HyprWin\hyprwin.toml` is created on first run with every option documented
+inline. Changes apply as soon as the file is saved.
 
 ## Building
 
-HyprWin runs as a normal user: no administrator rights, no installer.
-See [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it touches.
-
 ### Prerequisites
-- Windows 10/11 (Build 22621+)
+
+- Windows 10/11 (build 22621 or later)
 - .NET 11 SDK: `winget install Microsoft.DotNet.SDK.11`
 
 ### Build, test, run (Windows PowerShell)
+
 ```powershell
 .\scripts\build.ps1      # build + all tests
 .\scripts\run-dev.ps1    # isolated dev instance; Ctrl+Alt+Shift+Q quits and restores windows
@@ -226,7 +87,9 @@ See [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it tou
 ```
 
 ### Layout tests from WSL / Linux
-The tiling maths lives in `src/HyprWin.Layout` and has no Windows dependency:
+
+The tiling maths has no Windows dependency, so the fast test loop runs anywhere:
+
 ```bash
 scripts/test.sh           # layout unit + invariant tests
 scripts/build.sh          # compile the whole solution (the app itself only runs on Windows)
@@ -236,44 +99,22 @@ scripts/build.sh          # compile the whole solution (the app itself only runs
 
 ```
 src/
-├── HyprWin.Layout/        # Pure tiling tree + geometry (no Win32, unit-tested)
-├── HyprWin.App/           # WPF application (UI layer)
-│   ├── App.xaml.cs         # Entry point, orchestrates all subsystems
-│   ├── TopBarWindow        # Taskbar replacement with modular widgets
-│   ├── SystemMenuWindow    # macOS Control Center-style popup
-│   ├── SettingsWindow      # Visual configuration editor
-│   └── CalendarPopupWindow # Calendar popup for clock widget
-│
-└── HyprWin.Core/           # Core logic (no UI dependencies)
-    ├── TilingEngine         # BSP tree layout with DeferWindowPos batching
-    ├── WorkspaceManager     # Virtual workspace management
-    ├── WindowTracker        # Win32 event hooks for window lifecycle
-    ├── WindowDispatcher     # Keybind action handler (incl. robust close)
-    ├── KeyboardHook         # WH_KEYBOARD_LL global hook
-    ├── AnimationEngine      # Frame-synced window animations
-    ├── BorderRenderer       # GPU-accelerated focus border
-    ├── SystemInfoService    # Hardware metrics, media, battery, brightness
-    ├── TouchpadGestureService # Raw Input HID touchpad gesture detection
-    ├── TaskbarManager       # Native taskbar hide/show
-    ├── MonitorManager       # Multi-monitor enumeration
-    └── Configuration/       # TOML config parsing with hot-reload
+├── HyprWin.Layout/   Pure tiling tree and geometry. No Win32, fully unit-tested.
+├── HyprWin.Core/     Win32 side: hooks, window tracking, workspaces, config, IPC.
+└── HyprWin.App/      WPF entry point and windows.
+tests/
+├── HyprWin.Layout.Tests/   Example, snapshot and randomized invariant tests (any OS).
+└── HyprWin.Core.Tests/     Windows-only tests.
 ```
-
-## Performance Notes
-
-- **DeferWindowPos** — all tiling operations use `BeginDeferWindowPos`/`EndDeferWindowPos` to batch multiple `SetWindowPos` calls into a single screen update
-- **Proactive Close** — `SUPER+Q` removes the window from the BSP tree before sending `WM_CLOSE`, preventing ghost-node tiling bugs
-- **Gaming Mode** — automatically reduces overhead when fullscreen games are detected
-- **SWP_ASYNCWINDOWPOS** — non-blocking window positioning (Komorebi pattern)
-- **Frozen Brushes** — all WPF brushes are frozen for cross-thread safety and GC reduction
-- **Dictionary Lookups** — O(1) window handle lookups instead of LINQ queries in hot paths
-- **WinEvent Hooks** — zero-polling architecture for window tracking (event-driven, not timer-based)
-- **Raw Input Touchpad** — HID-level touchpad parsing with zero cursor interference
 
 ## Credits
 
-Inspired by [Hyprland](https://hyprland.org/) and [Komorebi](https://github.com/LGUG2Z/komorebi). Built with love for the Windows tiling community.
+- CosmicWin began as a fork of [HyprWin](https://github.com/IIPikx/hyprwin) by IIPikx, a
+  Hyprland-inspired tiling window manager for Windows. The Win32 foundation is their work.
+- The tiling model follows the [COSMIC desktop](https://github.com/pop-os/cosmic-comp) by
+  System76.
+- Window-management techniques borrowed from [Komorebi](https://github.com/LGUG2Z/komorebi).
 
 ## License
 
-MIT License
+MIT. See [LICENSE](LICENSE).

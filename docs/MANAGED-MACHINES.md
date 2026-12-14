@@ -1,6 +1,6 @@
-# Running HyprWin on a managed (domain / EDR-monitored) PC
+# Running CosmicWin on a managed (domain / EDR-monitored) PC
 
-This fork is built to run as an ordinary user process. This page lists exactly what it
+CosmicWin (the program is still named HyprWin on disk) is built to run as an ordinary user process. This page lists exactly what it
 does to the system, so it can be reviewed by whoever looks after the machine.
 
 ## What it does
@@ -20,7 +20,7 @@ Keyboard hooks are what security tools most often ask about. The hook compares k
 combinations against the configured shortcuts; it does not record, store or transmit
 keystrokes, and the program contains no networking code.
 
-## What it does not do (removed from upstream)
+## What it does not do (removed from the original HyprWin)
 
 - **No administrator rights.** The manifest is `asInvoker`; there is never a UAC prompt.
 - **No kernel driver.** The hardware-sensor library (LibreHardwareMonitor / WinRing0) is gone.

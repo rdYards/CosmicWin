@@ -1,7 +1,8 @@
-# HyprWin (rdYards fork)
+# CosmicWin
 
-Tiling window manager for Windows 10/11 (C# / .NET 11 / WPF / Win32). Fork of IIPikx/hyprwin,
-being reworked into a slim, COSMIC-style tiling WM that runs unelevated on managed PCs.
+COSMIC-style tiling window manager for Windows 10/11 (C# / .NET 11 / WPF / Win32), runs
+unelevated on managed PCs. Started as a fork of IIPikx/hyprwin; code, exe and config are
+still named HyprWin until the rename pass. Roadmap is in README.md.
 
 ## Layout
 
