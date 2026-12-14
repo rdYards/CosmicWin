@@ -56,22 +56,25 @@ public sealed class WindowDispatcher
             var focusedRect = GetVisualRect(fgHwnd);
             if (focusedRect.Width <= 0) return;
 
-            var candidates = _monitorManager.Monitors
-                .SelectMany(mon =>
-                    _workspaceManager.GetActiveWorkspace(mon.Index)?.Windows
-                    ?? Enumerable.Empty<ManagedWindow>())
-                .Where(w =>
+            var candidates = new List<ManagedWindow>();
+            var monitors = _monitorManager.Monitors;
+            for (int i = 0; i < monitors.Count; i++)
+            {
+                var ws = _workspaceManager.GetActiveWorkspace(monitors[i].Index);
+                if (ws == null) continue;
+                for (int j = 0; j < ws.Windows.Count; j++)
                 {
-                    if (w.Handle == fgHwnd) return false;
-                    if (!NativeMethods.IsWindow(w.Handle)) return false;
-                    if (!NativeMethods.IsWindowVisible(w.Handle)) return false;
+                    var w = ws.Windows[j];
+                    if (w.Handle == fgHwnd) continue;
+                    if (!NativeMethods.IsWindow(w.Handle)) continue;
+                    if (!NativeMethods.IsWindowVisible(w.Handle)) continue;
                     w.IsMinimized = NativeMethods.IsIconic(w.Handle);
-                    if (w.IsMinimized) return false;
+                    if (w.IsMinimized) continue;
                     w.RefreshBounds();
-                    if (w.Bounds.Left < -5000 || w.Bounds.Top < -5000) return false;
-                    return true;
-                })
-                .ToList();
+                    if (w.Bounds.Left < -5000 || w.Bounds.Top < -5000) continue;
+                    candidates.Add(w);
+                }
+            }
 
             Logger.Instance.Debug($"FocusInDirection({dx},{dy}): {candidates.Count} candidates across all monitors");
             if (candidates.Count == 0) return;
@@ -668,12 +671,43 @@ public sealed class WindowDispatcher
         }
         else
         {
+            // Virtual mode: move window to virtual workspace
             _workspaceManager.MoveWindowToWorkspace(hwnd, workspaceIndex);
-            // Automatically follow the window to its new workspace
-            _workspaceManager.SwitchWorkspace(sourceMonIdx, workspaceIndex);
         }
 
         NativeMethods.ForceForegroundWindow(hwnd);
+    }
+
+    /// <summary>
+    /// Toggle the special overlay scratchpad workspace on the currently focused monitor.
+    /// </summary>
+    public void ToggleSpecialWorkspace()
+    {
+        int monIdx = _workspaceManager.GetFocusedMonitorIndex();
+        _workspaceManager.ToggleSpecialWorkspace(monIdx);
+    }
+
+    /// <summary>
+    /// Move the active window to the special overlay scratchpad workspace.
+    /// </summary>
+    public void MoveToSpecialWorkspace()
+    {
+        var hwnd = NativeMethods.GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return;
+        _workspaceManager.MoveWindowToSpecialWorkspace(hwnd);
+    }
+
+    /// <summary>
+    /// Toggle between "dwindle" (BSP) and "master" (Master/Stack) layout on the active workspace.
+    /// </summary>
+    public void ToggleLayout()
+    {
+        int monIdx = _workspaceManager.GetFocusedMonitorIndex();
+        var ws = _workspaceManager.GetActiveWorkspace(monIdx);
+        if (ws != null)
+        {
+            _tilingEngine.ToggleLayout(ws);
+        }
     }
 
     /// <summary>
@@ -1070,8 +1104,8 @@ public sealed class WindowDispatcher
 
         try
         {
-            var proc = Process.GetProcessById((int)pid);
-            if (proc.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase))
+            var procName = NativeMethods.GetProcessName(pid);
+            if (procName.Equals("explorer", StringComparison.OrdinalIgnoreCase))
                 return false;
         }
         catch

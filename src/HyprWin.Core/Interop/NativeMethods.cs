@@ -10,6 +10,7 @@ public static class NativeMethods
 {
     // ──────────────────────── Delegates ────────────────────────
     public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+    public delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
     public delegate void WinEventDelegate(
         IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
         int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
@@ -20,6 +21,7 @@ public static class NativeMethods
 
     // Hook types
     public const int WH_KEYBOARD_LL = 13;
+    public const int WH_MOUSE_LL = 14;
 
     // Window messages
     public const int WM_KEYDOWN    = 0x0100;
@@ -28,6 +30,11 @@ public static class NativeMethods
     public const int WM_SYSKEYUP   = 0x0105;
     public const int WM_CLOSE      = 0x0010;
     public const int WM_DISPLAYCHANGE = 0x007E;
+    public const int WM_MOUSEMOVE     = 0x0200;
+    public const int WM_LBUTTONDOWN   = 0x0201;
+    public const int WM_LBUTTONUP     = 0x0202;
+    public const int WM_RBUTTONDOWN   = 0x0204;
+    public const int WM_RBUTTONUP     = 0x0205;
 
     // Virtual key codes
     public const int VK_LWIN   = 0x5B;
@@ -68,6 +75,7 @@ public static class NativeMethods
     public const uint SWP_NOSENDCHANGING = 0x0400;
     public const uint SWP_ASYNCWINDOWPOS = 0x4000;
     public const uint SWP_NOCOPYBITS   = 0x0100;
+    public const uint SWP_DEFERERASE   = 0x2000;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
     public static readonly IntPtr HWND_NOTOPMOST = new(-2);
     public static readonly IntPtr HWND_TOP = IntPtr.Zero;
@@ -280,9 +288,12 @@ public static class NativeMethods
 
     // ──────────────────────── Functions ────────────────────────
 
-    // Keyboard hooks
+    // Keyboard & Mouse hooks
     [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -724,6 +735,26 @@ public static class NativeMethods
         return rect;
     }
 
+    public const uint GA_PARENT = 1;
+    public const uint GA_ROOT = 2;
+    public const uint GA_ROOTOWNER = 3;
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(POINT Point);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    public static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSLLHOOKSTRUCT
+    {
+        public POINT pt;
+        public uint mouseData;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
     public static void SetCornerPreference(IntPtr hWnd, int preference)
     {
         DwmSetWindowAttribute(hWnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
@@ -755,6 +786,20 @@ public static class NativeMethods
         SetForegroundWindow(hWnd);
     }
 
+    // Process access — used for lightweight process-name lookup (PERF: avoids managed Process object)
+    public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool QueryFullProcessImageName(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref uint lpdwSize);
+
     /// <summary>
     /// Disable ForegroundLockTimeout so keyboard-driven focus changes always work.
     /// Komorebi does this on startup to ensure SetForegroundWindow is never blocked.
@@ -766,6 +811,30 @@ public static class NativeMethods
         if (currentValue != 0)
         {
             SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, IntPtr.Zero, SPIF_SENDCHANGE);
+        }
+    }
+
+    /// <summary>
+    /// Returns the process image name (without path or extension) for a given PID.
+    /// Uses QueryFullProcessImageName with PROCESS_QUERY_LIMITED_INFORMATION — no elevation required
+    /// and much faster with zero GC pressure compared to creating a managed Process object.
+    /// </summary>
+    public static string GetProcessName(uint pid)
+    {
+        if (pid == 0) return string.Empty;
+        var hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (hProc == IntPtr.Zero) return string.Empty;
+        try
+        {
+            uint size = 260;
+            var sb = new StringBuilder((int)size);
+            return QueryFullProcessImageName(hProc, 0, sb, ref size)
+                ? System.IO.Path.GetFileNameWithoutExtension(sb.ToString())
+                : string.Empty;
+        }
+        finally
+        {
+            CloseHandle(hProc);
         }
     }
 }
