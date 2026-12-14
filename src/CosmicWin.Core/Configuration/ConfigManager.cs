@@ -192,7 +192,7 @@ public sealed class ConfigManager : IDisposable
         {
             WorkspaceCount = GetInt(t, "workspace_count", 3),
             TerminalCommand = GetString(t, "terminal_command", "wt.exe"),
-            WorkspaceMode = GetString(t, "workspace_mode", "monitor_bound"),
+            WorkspaceMode = GetString(t, "workspace_mode", "virtual"),
             Autostart = GetBool(t, "autostart", false),
         };
     }
@@ -266,7 +266,7 @@ public sealed class ConfigManager : IDisposable
         return new AnimationsConfig
         {
             Preset = GetString(t, "preset", "custom"),
-            Enabled = GetBool(t, "enabled", true),
+            Enabled = GetBool(t, "enabled", false),
             WindowOpenDurationMs = GetInt(t, "window_open_duration_ms", 200),
             WindowCloseDurationMs = GetInt(t, "window_close_duration_ms", 150),
             WindowMoveDurationMs = GetInt(t, "window_move_duration_ms", 120),

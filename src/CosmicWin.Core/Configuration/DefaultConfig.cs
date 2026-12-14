@@ -16,10 +16,11 @@ public static class DefaultConfig
 [general]
 workspace_count  = 3           # Number of virtual workspaces per monitor
 terminal_command = "wt.exe"    # Command to launch terminal (SUPER+RETURN)
-workspace_mode   = "monitor_bound"  # "monitor_bound" = Workspace N maps to Monitor N
-                                     # "virtual" = per-monitor virtual desktops (hide/show)
-autostart        = false       # Start CosmicWin at logon (per-user Run key, no admin)
-                                     # (writes to HKCU\...\Run registry key)
+workspace_mode   = "virtual"   # "virtual" = every monitor has its own workspaces 1..N
+                               # "monitor_bound" = SUPER+N jumps to monitor N instead
+autostart        = false       # true = always register to start at logon (HKCU Run key,
+                               # no admin). The tray icon's "Start at logon" does the
+                               # same without editing this file.
 
 # ─────────────────────── Keybinds ───────────────────────
 # Format: "MODIFIER+KEY" where modifiers are SUPER, SHIFT, CTRL, ALT
@@ -72,7 +73,7 @@ keys = []
 # ─────────────────────── Animations ───────────────────────
 [animations]
 preset                 = "custom"         # Built-in presets: custom, snappy, smooth, energetic, minimal
-enabled                = true
+enabled                = false            # Off by default: windows snap into place
 window_open_duration_ms  = 200    # Fade/slide-in duration for new windows
 window_close_duration_ms = 150    # Fade-out duration when closing
 window_move_duration_ms  = 120    # Duration for tiling repositions

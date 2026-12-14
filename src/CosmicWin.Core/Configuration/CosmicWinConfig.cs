@@ -31,7 +31,7 @@ public sealed class GeneralConfig
     /// <summary>
     /// Workspace mode: "monitor_bound" (Workspace N = Monitor N, default) or "virtual" (per-monitor virtual desktops).
     /// </summary>
-    public string WorkspaceMode { get; init; } = "monitor_bound";
+    public string WorkspaceMode { get; init; } = "virtual";
     /// <summary>
     /// Whether CosmicWin should start automatically with Windows (registry Run key).
     /// </summary>
@@ -84,7 +84,7 @@ public sealed class AnimationsConfig
     /// Preset name for animation values. Use "custom" to fully control values manually.
     /// </summary>
     public string Preset { get; init; } = "custom";
-    public bool Enabled { get; init; } = true;
+    public bool Enabled { get; init; } = false;
     public int WindowOpenDurationMs { get; init; } = 200;
     public int WindowCloseDurationMs { get; init; } = 150;
     public int WindowMoveDurationMs { get; init; } = 120;

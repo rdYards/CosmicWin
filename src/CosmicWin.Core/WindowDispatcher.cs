@@ -14,7 +14,7 @@ public sealed class WindowDispatcher
     private readonly TilingEngine _tilingEngine;
     private readonly MonitorManager _monitorManager;
     private string _terminalCommand = "wt.exe";
-    private string _workspaceMode = "monitor_bound"; // "monitor_bound" or "virtual"
+    private string _workspaceMode = "virtual"; // "virtual" or "monitor_bound"
     private readonly Dictionary<IntPtr, bool> _fullscreenWasFloating = new();
     private readonly Dictionary<(int MonitorIndex, int WorkspaceId), HashSet<IntPtr>> _minimizeAllBatches = new();
     private (int MonitorIndex, int WorkspaceId)? _lastMinimizeAllWorkspace;
