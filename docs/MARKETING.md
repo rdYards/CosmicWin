@@ -1,8 +1,7 @@
 # CosmicWin marketing copy
 
-Draft copy for the repo page, release notes and announcement posts. Anything marked
-*(roadmap)* is not shipped yet; keep that label, or drop the line, until the README roadmap
-says "Done".
+Draft copy for the repo page, release notes and announcement posts. Every feature named
+here is marked "Done" in the README roadmap; keep it that way when adding lines.
 
 ## Tagline
 
@@ -44,15 +43,16 @@ For people who already use a tiling WM on Linux and want the same on a managed W
 
 **Tiling the way COSMIC does it**
 
-- Automatic tiling: each new window splits the focused one, with configurable gaps.
+- Automatic tiling: each new window splits the focused tile, with configurable gaps. Rows
+  and columns hold any number of windows.
+- Auto-tiling can be switched off per workspace (`Win+Y`), and single windows can float.
+- Stacks (`Win+S`): several windows share one tile, with a tab strip on top.
+- Tree-aware move: a window trades places with its neighbour, joins a stack or group, steps
+  out of its group, then carries on to the next monitor.
+- Drag-to-tile: drag a window over another tile and a preview shows where it will land.
+- Orientation toggle (`Win+O`) and two-press swap (`Win+X`), the same keys COSMIC uses.
 - Independent workspaces per monitor, plus a scratchpad.
-- Focus, move, swap, resize, float and fullscreen from the keyboard; swap and resize with
-  `Win` + drag.
 - An active-window border so you always know where focus is.
-- *(roadmap)* Per-workspace auto-tile toggle with floating exceptions.
-- *(roadmap)* Stacks: several windows tabbed in one tile.
-- *(roadmap)* Tree-aware move and swap, drag-to-tile with drop-zone hints, and a COSMIC
-  keybinding preset.
 
 **Built to be trusted**
 
@@ -72,11 +72,11 @@ the other approach: a tiling window manager that runs as an ordinary user proces
 administrator rights, no drivers and no installer, and that leaves the taskbar, the Start
 menu and your existing Windows shortcuts alone.
 
-What works today: automatic tiling with gaps, per-monitor workspaces and a scratchpad,
-keyboard focus/move/swap/resize, `Win`+drag to swap and resize, an active-window border, and
-a TOML config with live reload. The goal is to follow the COSMIC desktop's tiling model, so
-stacks, a per-workspace auto-tile toggle, drag-to-tile hints and a COSMIC keybinding preset
-are next on the roadmap.
+It follows the COSMIC desktop's tiling model. What works today: automatic tiling with gaps,
+a per-workspace auto-tile toggle, stacks with a tab strip, tree-aware move, drag-to-tile
+with a drop preview, COSMIC's tiling keys as the defaults, per-monitor workspaces and a
+scratchpad, an active-window border, and a TOML config with live reload. One difference
+Windows forces: `Win+L` always locks the PC, so focus is on the arrow keys only.
 
 It is early, and I would like feedback from anyone who uses it on a locked-down machine:
 what your endpoint protection thought of it, and which COSMIC behaviour you miss first.
@@ -90,6 +90,6 @@ https://github.com/rdYards/CosmicWin
 ### Short version (social)
 
 CosmicWin: COSMIC-style tiling for Windows 10/11. No admin rights, no drivers, no installer,
-and it leaves your taskbar and Start menu alone, so it is usable on a managed work PC. Early
-but working; stacks and a COSMIC keybinding preset are next. MIT, a fork of HyprWin by
+and it leaves your taskbar and Start menu alone, so it is usable on a managed work PC. Auto-tiling,
+stacks, tree-aware move and drag-to-tile, on COSMIC's keys. Early but working. MIT, a fork of HyprWin by
 IIPikx. Not affiliated with System76. https://github.com/rdYards/CosmicWin
