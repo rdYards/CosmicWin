@@ -185,6 +185,18 @@ public sealed class WindowTracker : IDisposable
                 // Make sure hidden windows are shown
                 if (!NativeMethods.IsWindowVisible(w.Handle))
                     NativeMethods.ShowWindow(w.Handle, NativeMethods.SW_SHOW);
+
+                // A window adopted while it was parked off-screen (left there by an earlier
+                // instance that was killed) has no sensible original position: bring it
+                // back onto the primary screen instead of restoring it out of sight.
+                if (!NativeMethods.IsIconic(w.Handle)
+                    && NativeMethods.GetWindowRect(w.Handle, out var now)
+                    && (now.Left <= -30000 || now.Top <= -30000))
+                {
+                    NativeMethods.SetWindowPos(w.Handle, IntPtr.Zero,
+                        80, 80, Math.Max(now.Width, 400), Math.Max(now.Height, 300),
+                        NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+                }
             }
             catch (Exception ex)
             {
