@@ -121,7 +121,21 @@ Differences from COSMIC that come from Windows itself:
 ### Configuration
 
 `%APPDATA%\CosmicWin\cosmicwin.toml` is created on first run with every option documented
-inline. Changes apply as soon as the file is saved.
+inline. Changes apply as soon as the file is saved. If a saved file has a mistake, CosmicWin
+says so in a notification, keeps the settings it had and leaves your file alone.
+
+### Everyday behaviour
+
+- **First start**: nothing to set up. The windows you have open are tiled, and a
+  notification lists the essentials. Starting it a second time just tells you it is
+  already running.
+- **Docking and undocking**: a monitor that is plugged in gets its own workspaces; when one
+  is removed its windows move to a remaining monitor.
+- **Start at logon**: tick it in the tray menu. It stays set, and follows the folder if you
+  move the program.
+- **If it is ever killed** (Task Manager, a crash) while windows are parked on another
+  workspace, start it again: it picks those windows back up, and quitting normally puts
+  every window back.
 
 ## Getting it
 
