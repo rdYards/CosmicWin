@@ -74,7 +74,7 @@ public class LayoutTreeTests
             AAAAAAAACCCCDDDD
             AAAAAAAACCCCDDDD
             AAAAAAAACCCCDDDD
-            """,
+            """.ReplaceLineEndings("\n"), // the source file is checked out with CRLF on Windows
             LayoutRenderer.ToAscii(tree, Screen, columns: 16, rows: 8));
     }
 

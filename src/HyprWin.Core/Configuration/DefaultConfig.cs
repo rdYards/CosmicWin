@@ -18,7 +18,7 @@ workspace_count  = 3           # Number of virtual workspaces per monitor
 terminal_command = "wt.exe"    # Command to launch terminal (SUPER+RETURN)
 workspace_mode   = "monitor_bound"  # "monitor_bound" = Workspace N maps to Monitor N
                                      # "virtual" = per-monitor virtual desktops (hide/show)
-autostart        = false       # Start HyprWin at logon (per-user Run key, no admin)
+autostart        = false       # Start CosmicWin at logon (per-user Run key, no admin)
                                      # (writes to HKCU\...\Run registry key)
 
 # ─────────────────────── Keybinds ───────────────────────
@@ -186,22 +186,9 @@ command  = "https://"
 # Programs and window classes to exclude from tiling/management.
 # These windows will not be moved, resized, or tiled by HyprWin.
 [exclude]
-process_names = [
-    "Taskmgr", "3CXDesktopApp", "3CXSoftphone", "mstsc", "msrdc",
-    "3CXWin8Phone", "3CX", "3CX - Lucas Hilka",
-    # Game launchers & overlays
-    "steam", "steamwebhelper", "GameOverlayUI",
-    "EpicGamesLauncher", "EpicWebHelper",
-    "UbisoftConnect", "upc",
-    "EADesktop", "EABackgroundService", "EALauncher", "Origin", "OriginWebHelperService",
-    "Battle.net",
-    # Common game anti-cheat / overlay processes
-    "EasyAntiCheat", "BEService", "vgc",
-    "GOG Galaxy"
-]
-# Add process names (without .exe) to exclude from tiling, e.g. "vlc", "obs64", "Discord"
-# mstsc / msrdc = Remote Desktop Connection windows (excluded to prevent layout interference)
-# Game launchers are excluded so games launched through them don't get tiled or bordered
+process_names = ["Taskmgr", "mstsc", "msrdc"]
+# Process names (without .exe) that are never tiled, e.g. "vlc", "obs64", "Zoom".
+# mstsc / msrdc are Remote Desktop windows: they manage their own size and full-screen mode.
 class_names   = []
 # Add window class names to exclude, e.g. "TaskManagerWindow", "MozillaDialogClass"
 allow_popup_process_names = []
