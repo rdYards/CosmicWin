@@ -203,7 +203,10 @@ public partial class App : Application
             _ipcServer.Start();
 
             CreateTrayIcon();
-            AutostartManager.SetEnabled(config.General.Autostart);
+
+            // A dev instance must not point the logon entry at a debug build.
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("COSMICWIN_INSTANCE")))
+                AutostartManager.SyncAtStartup(config.General.Autostart);
 
             _monitorManager.MonitorChanged += OnMonitorsChanged;
             SetupDisplayChangeHook();
@@ -575,7 +578,7 @@ public partial class App : Application
                     config.Exclude.ClassNames,
                     config.Exclude.AllowPopupProcessNames,
                     config.Exclude.AllowPopupClassNames);
-                AutostartManager.SetEnabled(config.General.Autostart);
+                if (config.General.Autostart) AutostartManager.Enable();
 
                 RetileAll();
                 Notify("Config reloaded");

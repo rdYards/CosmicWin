@@ -26,6 +26,16 @@ public static class AutostartManager
         }
     }
 
+    /// <summary>
+    /// Called once at startup. The tray toggle (the registry value) is what decides;
+    /// <paramref name="configWantsAutostart"/> can only switch it on, never off. When
+    /// autostart is on, the stored path is refreshed in case the folder was moved.
+    /// </summary>
+    public static void SyncAtStartup(bool configWantsAutostart)
+    {
+        if (configWantsAutostart || IsEnabled()) Enable();
+    }
+
     public static void Enable()
     {
         try
