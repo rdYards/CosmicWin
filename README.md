@@ -123,6 +123,24 @@ Differences from COSMIC that come from Windows itself:
 `%APPDATA%\CosmicWin\cosmicwin.toml` is created on first run with every option documented
 inline. Changes apply as soon as the file is saved.
 
+## Getting it
+
+There is no installer. Either build it yourself (next section), or download a ready-made
+portable build:
+
+- **Releases**: once a version is tagged, zips appear on the
+  [Releases](https://github.com/rdYards/CosmicWin/releases) page. The plain zip needs the
+  .NET 11 Desktop Runtime (`winget install Microsoft.DotNet.DesktopRuntime.11`); the
+  `self-contained` zip needs nothing installed.
+- **Latest commit**: every CI run on `main` attaches a `CosmicWin-portable` build to its
+  [run page](https://github.com/rdYards/CosmicWin/actions/workflows/ci.yml) for 14 days
+  (GitHub sign-in required).
+
+Unpack the folder anywhere under your user profile and run `CosmicWin.exe`. The builds are
+not code-signed, so Windows SmartScreen may ask for confirmation the first time, and a PC
+with application allow-listing may refuse to run them; see
+[docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md).
+
 ## Building
 
 ### Prerequisites

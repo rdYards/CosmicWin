@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, cosmic-tiling]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -11,9 +11,17 @@ jobs:
   build-test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - run: dotnet build CosmicWin.sln -c Release --nologo
       - run: dotnet test CosmicWin.sln -c Release --no-build --nologo
+      # Portable build of this commit, downloadable from the run page. Unpack anywhere
+      # under your user profile and run CosmicWin.exe (needs the .NET 11 Desktop Runtime).
+      - run: dotnet publish src\CosmicWin.App\CosmicWin.App.csproj -c Release -r win-x64 --self-contained:false -p:PublishReadyToRun=true -o out\CosmicWin --nologo
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CosmicWin-portable
+          path: out\CosmicWin
+          retention-days: 14

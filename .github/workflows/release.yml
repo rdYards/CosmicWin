@@ -1,0 +1,39 @@
+# Pushing a tag like v2.0.0 builds, tests and attaches two portable zips to a DRAFT
+# release: review it on GitHub and publish it by hand.
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # create the draft release; nothing else
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build CosmicWin.sln -c Release --nologo
+      - run: dotnet test CosmicWin.sln -c Release --no-build --nologo
+      - name: Publish portable builds
+        shell: pwsh
+        run: |
+          $proj = 'src\CosmicWin.App\CosmicWin.App.csproj'
+          $tag  = '${{ github.ref_name }}'
+          # Small: needs the .NET 11 Desktop Runtime on the PC
+          dotnet publish $proj -c Release -r win-x64 --self-contained:false -p:PublishReadyToRun=true -o out\fd\CosmicWin --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+          # Large: brings its own runtime, nothing to install
+          dotnet publish $proj -c Release -r win-x64 --self-contained:true -p:PublishReadyToRun=true -o out\sc\CosmicWin --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
+          Compress-Archive out\fd\CosmicWin "CosmicWin-$tag-win-x64.zip"
+          Compress-Archive out\sc\CosmicWin "CosmicWin-$tag-win-x64-self-contained.zip"
+          Get-FileHash *.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create '${{ github.ref_name }}' (Get-ChildItem *.zip).FullName SHA256SUMS.txt --draft --generate-notes --title 'CosmicWin ${{ github.ref_name }}'
