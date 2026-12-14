@@ -878,18 +878,21 @@ public sealed class WindowDispatcher
 
     public void LaunchTerminal()
     {
-        try
+        // The configured terminal first; if it is not installed (Windows Terminal is
+        // missing on some managed images), fall back to ones every Windows has.
+        foreach (var command in new[] { _terminalCommand, "wt.exe", "powershell.exe" }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            Process.Start(new ProcessStartInfo
+            if (string.IsNullOrWhiteSpace(command)) continue;
+            try
             {
-                FileName = _terminalCommand,
-                UseShellExecute = true,
-            });
-            Logger.Instance.Debug($"Launched terminal: {_terminalCommand}");
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.Error($"Failed to launch terminal '{_terminalCommand}'", ex);
+                Process.Start(new ProcessStartInfo { FileName = command, UseShellExecute = true });
+                Logger.Instance.Debug($"Launched terminal: {command}");
+                return;
+            }
+            catch (Exception ex)
+            {
+                Logger.Instance.Warn($"Could not launch terminal '{command}': {ex.Message}");
+            }
         }
     }
 
