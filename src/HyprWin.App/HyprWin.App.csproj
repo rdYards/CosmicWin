@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HyprWin.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>hyprwin.ico</ApplicationIcon>
+    <ApplicationIcon>cosmicwin.ico</ApplicationIcon>
 
     <!-- Assembly metadata -->
     <AssemblyVersion>1.1.0.0</AssemblyVersion>

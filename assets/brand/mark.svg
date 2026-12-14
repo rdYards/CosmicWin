@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img">
+  <title>CosmicWin</title>
+  <rect x="0" y="0" width="96" height="96" rx="20" fill="#1B1B1B"/>
+  <rect x="14" y="14" width="30.5" height="30.5" rx="5" fill="#0078D4"/>
+  <rect x="51.5" y="14" width="30.5" height="30.5" rx="5" fill="#63D0DF"/>
+  <rect x="14" y="51.5" width="30.5" height="30.5" rx="5" fill="#A1C0EB"/>
+  <circle cx="66.75" cy="66.75" r="12.2" fill="#FFAD00"/>
+  <path fill="#1B1B1B" d="M85.75 58.29A20.8 7.81 -24 1 1 47.75 75.21A20.8 7.81 -24 1 1 85.75 58.29ZM77.39 62.01A11.65 4.37 -24 1 0 56.11 71.49A11.65 4.37 -24 1 0 77.39 62.01Z"/>
+  <path fill="#FFFFFF" d="M84.03 59.06A18.91 6.1 -24 1 1 49.47 74.44A18.91 6.1 -24 1 1 84.03 59.06ZM78.84 61.37A13.24 4.27 -24 1 0 54.66 72.13A13.24 4.27 -24 1 0 78.84 61.37Z"/>
+  <path fill="#FFAD00" d="M55.6 71.71A12.2 12.2 0 0 1 77.9 61.79Z"/>
+</svg>
