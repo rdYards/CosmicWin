@@ -112,35 +112,6 @@
                         VerticalAlignment="Center"
                         HorizontalAlignment="Right"
                         Margin="0,0,12,0">
-                <!-- System Tray Icons -->
-                <ItemsControl x:Name="TrayIcons" VerticalAlignment="Center" Margin="0,0,4,0">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Background="Transparent"
-                                    Cursor="Hand"
-                                    Padding="2"
-                                    Margin="1,0"
-                                    ToolTip="{Binding Tooltip}"
-                                    Tag="{Binding}"
-                                    MouseLeftButtonUp="TrayIcon_LeftClick"
-                                    MouseRightButtonUp="TrayIcon_RightClick">
-                                <Image Source="{Binding IconImage}"
-                                       Width="16" Height="16"
-                                       RenderOptions.BitmapScalingMode="HighQuality" />
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock x:Name="TraySeparator"
-                           Text="|"
-                           VerticalAlignment="Center"
-                           Margin="4,0"
-                           Opacity="0.4" />
                 <TextBlock x:Name="CpuText"
                            VerticalAlignment="Center"
                            Margin="8,0" />

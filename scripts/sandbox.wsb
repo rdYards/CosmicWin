@@ -1,0 +1,17 @@
+<!-- Windows Sandbox: try a build on a throwaway desktop instead of your real one.
+     1. Run  scripts\publish.ps1 -SelfContained -Output C:\HyprWinSandbox
+     2. Double-click this file. The build appears read-only at C:\HyprWin inside the sandbox.
+     Requires the "Windows Sandbox" optional feature (Pro/Enterprise). -->
+<Configuration>
+  <Networking>Disable</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\HyprWinSandbox</HostFolder>
+      <SandboxFolder>C:\HyprWin</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>explorer.exe C:\HyprWin</Command>
+  </LogonCommand>
+</Configuration>

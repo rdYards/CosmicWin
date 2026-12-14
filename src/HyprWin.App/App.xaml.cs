@@ -28,11 +28,13 @@ public partial class App : Application
     private MouseHook _mouseHook = null!;
     private IpcServer _ipcServer = null!;
 
+    /// <summary>Always-on escape hatch: exit and restore all windows.</summary>
+    public const string PanicShortcut = "CTRL+ALT+SHIFT+Q";
+
     // ──────────────── UI ────────────────
     private TaskbarIcon? _trayIcon;
     private readonly List<TopBarWindow> _topBarWindows = new();
     private SystemInfoService _sysInfoService = null!;
-    private TrayIconService _trayIconService = null!;
     private TouchpadGestureService? _touchpadService;
     private System.Windows.Interop.HwndSource? _messageHookSource;
 
@@ -277,10 +279,6 @@ public partial class App : Application
             // 16. Create top bar windows
             if (config.TopBar.Enabled)
             {
-                // 16a. Start system tray icon service (reads notification icons from hidden taskbar)
-                _trayIconService = new TrayIconService();
-                _trayIconService.Start();
-
                 CreateTopBars(config);
             }
 
@@ -368,7 +366,6 @@ public partial class App : Application
             // 6. Clean up remaining services
             _touchpadService?.Dispose();
             _sysInfoService?.Dispose();
-            _trayIconService?.Dispose();
             _windowTracker?.Dispose();
             _animationEngine?.Dispose();
             _configManager?.Dispose();
@@ -457,6 +454,13 @@ public partial class App : Application
         _keyboardHook.RegisterKeybind(kb.ToggleSpecialWorkspace, _dispatcher.ToggleSpecialWorkspace);
         _keyboardHook.RegisterKeybind(kb.MoveToSpecialWorkspace, _dispatcher.MoveToSpecialWorkspace);
         _keyboardHook.RegisterKeybind(kb.ToggleLayout, _dispatcher.ToggleLayout);
+
+        // Panic key (not configurable): quit and put every window back where it was.
+        _keyboardHook.RegisterKeybind(PanicShortcut, () =>
+        {
+            Logger.Instance.Warn($"Panic shortcut {PanicShortcut} pressed, shutting down");
+            Shutdown();
+        });
 
         // Custom launch shortcuts from [[launch]] entries
         foreach (var entry in config.Launch)
@@ -685,7 +689,7 @@ public partial class App : Application
 
         foreach (var mon in _monitorManager.Monitors)
         {
-            var bar = new TopBarWindow(mon, config, _workspaceManager, _sysInfoService, _trayIconService);
+            var bar = new TopBarWindow(mon, config, _workspaceManager, _sysInfoService);
             bar.SetConfigPath(_configManager.ConfigPath);
             _topBarWindows.Add(bar);
             bar.Show();
@@ -878,7 +882,6 @@ public partial class App : Application
             _borderRenderer?.Hide();
 
         _sysInfoService?.SetGamingMode(true);
-        _trayIconService?.SetGamingMode(true);
     }
 
     private void ExitGamingMode(HyprWin.Core.Configuration.HyprWinConfig config)
@@ -894,7 +897,6 @@ public partial class App : Application
             _borderRenderer?.TrackWindow(fgHwnd);
 
         _sysInfoService?.SetGamingMode(false);
-        _trayIconService?.SetGamingMode(false);
     }
 
     private static string GetProcessName(IntPtr hwnd)
@@ -1140,7 +1142,8 @@ public partial class App : Application
     {
         try
         {
-            using var client = new System.IO.Pipes.NamedPipeClientStream(".", IpcServer.PipeName, System.IO.Pipes.PipeDirection.InOut);
+            using var client = new System.IO.Pipes.NamedPipeClientStream(".", IpcServer.PipeName, System.IO.Pipes.PipeDirection.InOut,
+                System.IO.Pipes.PipeOptions.CurrentUserOnly);
             client.Connect(1500);
 
             using var writer = new System.IO.StreamWriter(client, System.Text.Encoding.UTF8) { AutoFlush = true };
@@ -1229,12 +1232,6 @@ public partial class App : Application
                                     break;
                                 case "swapvertical":
                                     _dispatcher.SwapVertical();
-                                    break;
-                                case "terminal":
-                                    _dispatcher.LaunchTerminal();
-                                    break;
-                                case "explorer":
-                                    _dispatcher.LaunchExplorer();
                                     break;
                                 case "reload":
                                     var cfg = _configManager.Load();

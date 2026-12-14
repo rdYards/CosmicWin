@@ -1,5 +1,11 @@
 # HyprWin — Hyprland-Inspired Tiling Window Manager for Windows 11
 
+> **Fork notice.** This is a fork of [IIPikx/hyprwin](https://github.com/IIPikx/hyprwin) being
+> reworked into a slim tiling window manager modelled on COSMIC's tiling, able to run on
+> managed PCs. Compared with upstream it runs **without administrator rights** and no longer
+> ships the installer, hardware temperature sensors or the tray-icon mirror in the top bar.
+> Elevated windows (Task Manager, admin terminals) are not tiled.
+
 A powerful, customizable tiling window manager for Windows 10/11 that brings the Hyprland experience to the Windows desktop. Built with C# / .NET 8 and WPF.
 
 ## Features
@@ -68,7 +74,6 @@ A powerful, customizable tiling window manager for Windows 10/11 that brings the
 - **Fully Customizable** — configurable height, position (top/bottom), font, font size, colors
 - **Modular Design** — enable/disable individual modules: `workspaces`, `clock`, `tray`, `cpu`, `cpu_temp`, `gpu`, `gpu_temp`, `memory`, `volume`, `network`, `battery`
 - **Workspace Indicators** — clickable workspace pills with customizable active/inactive symbols
-- **System Tray Integration** — displays notification area icons from the hidden Windows taskbar
 - **Clock with Calendar** — click the clock to open a calendar popup
 - **Battery Module** — displays battery percentage and charging status (laptops)
 - **Fullscreen Auto-Hide** — automatically hides when a fullscreen app is detected
@@ -206,29 +211,32 @@ Available actions: `workspace_prev`, `workspace_next`, `minimize_all`, `none`
 
 ## Building
 
+HyprWin runs as a normal user: no administrator rights, no installer.
+See [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it touches.
+
 ### Prerequisites
-- .NET 8 SDK
 - Windows 10/11 (Build 22621+)
+- .NET 11 SDK: `winget install Microsoft.DotNet.SDK.11`
 
-### Build from Source
+### Build, test, run (Windows PowerShell)
 ```powershell
-dotnet build src\HyprWin.App\HyprWin.App.csproj -c Release
+.\scripts\build.ps1      # build + all tests
+.\scripts\run-dev.ps1    # isolated dev instance; Ctrl+Alt+Shift+Q quits and restores windows
+.\scripts\publish.ps1    # portable build in %LOCALAPPDATA%\Programs\HyprWin
 ```
 
-### Publish Single-File EXE
-```powershell
-dotnet publish src\HyprWin.App\HyprWin.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-```
-
-### Build Installer
-```powershell
-.\publish\build-installer.ps1
+### Layout tests from WSL / Linux
+The tiling maths lives in `src/HyprWin.Layout` and has no Windows dependency:
+```bash
+scripts/test.sh           # layout unit + invariant tests
+scripts/build.sh          # compile the whole solution (the app itself only runs on Windows)
 ```
 
 ## Architecture
 
 ```
 src/
+├── HyprWin.Layout/        # Pure tiling tree + geometry (no Win32, unit-tested)
 ├── HyprWin.App/           # WPF application (UI layer)
 │   ├── App.xaml.cs         # Entry point, orchestrates all subsystems
 │   ├── TopBarWindow        # Taskbar replacement with modular widgets

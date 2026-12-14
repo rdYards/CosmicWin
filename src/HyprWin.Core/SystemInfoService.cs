@@ -64,7 +64,6 @@ public sealed class SystemMetrics
 public sealed class SystemInfoService : IDisposable
 {
     // ── Hardware providers ────────────────────────────────────────────────────
-    private readonly HardwareMonitor    _hwMon   = new();
     private PerformanceCounter?         _cpuCounter;
     private bool                        _firstCpuRead = true;
 
@@ -134,14 +133,6 @@ public sealed class SystemInfoService : IDisposable
             _cpuCounter = null;
         }
 
-        try
-        {
-            _hwMon.Initialize();
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.Warn($"HardwareMonitor failed to initialize: {ex.Message}");
-        }
 
         // Poll every 2 s; WinRT queries run async fire-and-forget
         _pollTimer = new System.Threading.Timer(_ => Poll(), null,
@@ -161,8 +152,6 @@ public sealed class SystemInfoService : IDisposable
         if (_disposed) return;
         try
         {
-            _hwMon.Update();
-
             float cpu = ReadCpu();
             (float ramPct, ulong usedMb, ulong totalMb) = ReadMemory();
 
@@ -180,10 +169,10 @@ public sealed class SystemInfoService : IDisposable
                 RamUsagePct = ramPct,
                 RamUsedMb   = usedMb,
                 RamTotalMb  = totalMb,
-                GpuUsagePct = _hwMon.GpuLoadPct,
-                CpuTempC    = _hwMon.CpuTempC,
-                GpuTempC    = _hwMon.GpuTempC,
-                HasTemp     = _hwMon.IsAvailable,
+                GpuUsagePct = 0f,
+                CpuTempC    = 0f,
+                GpuTempC    = 0f,
+                HasTemp     = false, // temperature sensors needed a kernel driver (removed),
                 Volume      = volume,
                 IsMuted     = muted,
                 NetConnected = netConn,
@@ -542,7 +531,6 @@ public sealed class SystemInfoService : IDisposable
         _disposed = true;
         _pollTimer?.Dispose();
         _cpuCounter?.Dispose();
-        _hwMon.Dispose();
         Logger.Instance.Info("SystemInfoService disposed");
     }
 }

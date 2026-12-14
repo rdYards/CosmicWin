@@ -1,23 +1,18 @@
 # Build output
 **/bin/
 **/obj/
+TestResults/
 
-# Publish output
-publish/bin/
-publish/HyprWin.App.exe
-publish/HyprWin.Core.pdb
+# Local dev config (created by scripts/run-dev.ps1)
+dev/*.toml
 
-# Installer output
-installer/
-
-# User settings
+# User settings / IDE
 *.user
 *.suo
 *.userprefs
-
-# IDE
 .vs/
 .vscode/
+.idea/
 
 # NuGet
 packages/

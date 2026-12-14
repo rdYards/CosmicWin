@@ -1,0 +1,68 @@
+# Running HyprWin on a managed (domain / EDR-monitored) PC
+
+This fork is built to run as an ordinary user process. This page lists exactly what it
+does to the system, so it can be reviewed by whoever looks after the machine.
+
+## What it does
+
+| Behaviour | Why | API |
+|---|---|---|
+| Global low-level keyboard hook | Catch `Win+…` shortcuts | `SetWindowsHookEx(WH_KEYBOARD_LL)` |
+| Global low-level mouse hook | `Win`+drag to move/resize tiles | `SetWindowsHookEx(WH_MOUSE_LL)` |
+| Watches window create/destroy/focus events | Know what to tile | `SetWinEventHook` (out-of-context) |
+| Moves, resizes, shows and hides other apps' windows | Tiling and workspaces | `SetWindowPos`, `ShowWindow` |
+| Per-user named pipe `\\.\pipe\hyprwin-ipc` | `hyprwinctl` CLI | ACL: current user only |
+| Reads/writes `%APPDATA%\HyprWin\` | Config and log | |
+| Optional `HKCU\…\CurrentVersion\Run\HyprWin` value | Start at logon, off by default | |
+| Sets `ForegroundLockTimeout` to 0 for the session | Reliable keyboard focus switching | `SystemParametersInfo` (not persisted) |
+
+Keyboard hooks are what security tools most often ask about. The hook compares key
+combinations against the configured shortcuts; it does not record, store or transmit
+keystrokes, and the program contains no networking code.
+
+## What it does not do (removed from upstream)
+
+- **No administrator rights.** The manifest is `asInvoker`; there is never a UAC prompt.
+- **No kernel driver.** The hardware-sensor library (LibreHardwareMonitor / WinRing0) is gone.
+- **No reading other processes' memory.** The Explorer tray-icon reader is gone.
+- **No Windows Defender exclusions**, no `-ExecutionPolicy Bypass`, no self-signed
+  certificates, no installer. `scripts\publish.ps1` copies files to a per-user folder.
+- **No scheduled tasks**, nothing under `HKLM`, nothing in `Program Files`.
+- **No network access.**
+
+## Consequences of running unelevated
+
+Windows does not let a normal process move the windows of an elevated one. Elevated
+windows (Task Manager, an admin terminal, installers) are therefore left alone: they float
+above the layout and are not tiled.
+
+## Verifying on your machine
+
+```powershell
+(Get-MpPreference).ExclusionPath                      # nothing mentioning HyprWin
+schtasks /query /tn HyprWin                           # "cannot find the file specified"
+driverquery | findstr /i winring                      # no output
+Get-Process HyprWin.App | % { $_.Path }               # under your user profile
+```
+
+## Removing it
+
+Quit from the tray icon (or `Ctrl+Alt+Shift+Q`), delete the publish folder and
+`%APPDATA%\HyprWin`. If autostart was enabled, turn it off in the tray menu first or
+delete the `HyprWin` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+
+If an **older upstream build** was ever installed on the machine, also remove what it left
+behind, from an elevated PowerShell:
+
+```powershell
+schtasks /delete /tn HyprWin /f
+Remove-MpPreference -ExclusionPath "C:\Program Files\HyprWin"
+```
+
+## If IT asks for more
+
+- Application allow-listing (AppLocker / WDAC) may block unsigned binaries in user-writable
+  folders. The fix is signing the build with an organisation-issued code-signing
+  certificate, or an allow rule for the publish path.
+- The source for everything above is in `src/HyprWin.Core`: `KeyboardHook.cs`,
+  `MouseHook.cs`, `WindowTracker.cs`, `IpcServer.cs`, `AutostartManager.cs`.

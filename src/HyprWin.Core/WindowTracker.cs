@@ -357,6 +357,10 @@ public sealed class WindowTracker : IDisposable
         // Skip disabled windows (WS_DISABLED) — Komorebi filters these out
         if ((style & NativeMethods.WS_DISABLED) != 0) return false;
 
+        // Skip elevated windows (Task Manager, admin consoles): HyprWin runs unelevated
+        // and Windows will not let it move them.
+        if (NativeMethods.IsWindowOutOfReach(hwnd)) return false;
+
         // Skip tool windows (unless they also have APPWINDOW)
         if ((exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0 &&
             (exStyle & NativeMethods.WS_EX_APPWINDOW) == 0)

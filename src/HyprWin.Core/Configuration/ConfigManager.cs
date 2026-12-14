@@ -165,7 +165,7 @@ public sealed class ConfigManager : IDisposable
             }
         }
 
-        var table = Toml.ToModel(toml);
+        var table = TomlSerializer.Deserialize<TomlTable>(toml) ?? new TomlTable();
         var config = new HyprWinConfig
         {
             General = ParseGeneral(table),

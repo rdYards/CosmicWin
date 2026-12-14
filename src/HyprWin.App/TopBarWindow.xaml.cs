@@ -24,9 +24,8 @@ public partial class TopBarWindow : Window
 
     private DispatcherTimer? _clockTimer;
     private SystemInfoService? _sysInfo;
-    private TrayIconService? _trayIconService;
 
-    public TopBarWindow(MonitorInfo monitor, HyprWinConfig config, WorkspaceManager workspaceManager, SystemInfoService sysInfo, TrayIconService? trayIconService = null)
+    public TopBarWindow(MonitorInfo monitor, HyprWinConfig config, WorkspaceManager workspaceManager, SystemInfoService sysInfo)
     {
         InitializeComponent();
 
@@ -34,15 +33,12 @@ public partial class TopBarWindow : Window
         _config = config;
         _workspaceManager = workspaceManager;
         _sysInfo = sysInfo;
-        _trayIconService = trayIconService;
 
         ApplyConfig(config);
         PositionOnMonitor();
 
         SetupTimers();
         _sysInfo.MetricsUpdated += OnMetricsUpdated;
-        if (_trayIconService != null)
-            _trayIconService.IconsUpdated += OnTrayIconsUpdated;
         UpdateWorkspaceIndicators();
     }
 
@@ -166,11 +162,6 @@ public partial class TopBarWindow : Window
         // Show/hide modules based on config
         var rightModules = bar.ModulesRight.Modules;
         bool showTray = rightModules.Contains("tray");
-        TrayIcons.Visibility      = showTray ? Visibility.Visible : Visibility.Collapsed;
-        TraySeparator.Visibility  = showTray ? Visibility.Visible : Visibility.Collapsed;
-        TraySeparator.Foreground  = fgBrush;
-        TraySeparator.FontFamily  = fontFamily;
-        TraySeparator.FontSize    = fontSize;
         CpuText.Visibility     = rightModules.Contains("cpu")      ? Visibility.Visible : Visibility.Collapsed;
         CpuTempText.Visibility = rightModules.Contains("cpu_temp") ? Visibility.Visible : Visibility.Collapsed;
         GpuText.Visibility     = rightModules.Contains("gpu")      ? Visibility.Visible : Visibility.Collapsed;
@@ -410,42 +401,6 @@ public partial class TopBarWindow : Window
         }
     }
 
-    // ──────────────── System Tray Icons ────────────────
-
-    private void OnTrayIconsUpdated(List<TrayIconInfo> icons)
-    {
-        if (!IsLoaded) return;
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
-        {
-            try
-            {
-                foreach (var icon in icons)
-                    icon.IconImage ??= TrayIconService.IconToImageSource(icon.IconHandle);
-
-                // Only update if icon set actually changed (avoid flicker)
-                var filtered = icons.Where(i => i.IconImage != null).ToList();
-                TrayIcons.ItemsSource = filtered;
-            }
-            catch (Exception ex)
-            {
-                Logger.Instance.Error("Failed to update tray icons in TopBar", ex);
-            }
-        });
-    }
-
-    private void TrayIcon_LeftClick(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.Tag is TrayIconInfo icon)
-            TrayIconService.SendIconClick(icon, rightClick: false);
-    }
-
-    private void TrayIcon_RightClick(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.Tag is TrayIconInfo icon)
-            TrayIconService.SendIconClick(icon, rightClick: true);
-        e.Handled = true; // Prevent TopBar context menu from showing
-    }
-
     private void BarBorder_RightClick(object sender, MouseButtonEventArgs e)
     {
         if (e.Handled) return;
@@ -597,8 +552,6 @@ public partial class TopBarWindow : Window
         _fullscreenTimer?.Stop();
         if (_sysInfo != null)
             _sysInfo.MetricsUpdated -= OnMetricsUpdated;
-        if (_trayIconService != null)
-            _trayIconService.IconsUpdated -= OnTrayIconsUpdated;
         base.OnClosed(e);
     }
 }

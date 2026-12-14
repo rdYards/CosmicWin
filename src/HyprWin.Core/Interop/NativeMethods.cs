@@ -205,6 +205,10 @@ public static class NativeMethods
         }
 
         public override string ToString() => $"({Left},{Top},{Right},{Bottom}) [{Width}x{Height}]";
+
+        // Bridge to the OS-independent rectangle used by HyprWin.Layout.
+        public static implicit operator HyprWin.Layout.Rect(RECT r) => new(r.Left, r.Top, r.Right, r.Bottom);
+        public static implicit operator RECT(HyprWin.Layout.Rect r) => new(r.Left, r.Top, r.Right, r.Bottom);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -791,6 +795,58 @@ public static class NativeMethods
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+    private const uint TOKEN_QUERY = 0x0008;
+    private const int TokenElevation = 20;
+    private const int ERROR_ACCESS_DENIED = 5;
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(
+        IntPtr tokenHandle, int tokenInformationClass, out int tokenInformation, int length, out int returnLength);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, bool> _elevatedPidCache = new();
+
+    /// <summary>
+    /// True when the window belongs to a process running elevated while HyprWin is not.
+    /// Windows (UIPI) blocks an unelevated process from moving or resizing such windows, so
+    /// they are left unmanaged instead of leaving a hole in the layout.
+    /// </summary>
+    public static bool IsWindowOutOfReach(IntPtr hwnd)
+    {
+        if (Environment.IsPrivilegedProcess) return false;
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == 0) return false;
+        if (_elevatedPidCache.TryGetValue(pid, out bool cached)) return cached;
+
+        bool elevated = QueryProcessElevated(pid);
+        if (_elevatedPidCache.Count > 512) _elevatedPidCache.Clear(); // pids get reused
+        _elevatedPidCache[pid] = elevated;
+        return elevated;
+    }
+
+    private static bool QueryProcessElevated(uint pid)
+    {
+        var hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (hProc == IntPtr.Zero)
+            return Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED;
+        try
+        {
+            if (!OpenProcessToken(hProc, TOKEN_QUERY, out var hToken))
+                return Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED;
+            try
+            {
+                return GetTokenInformation(hToken, TokenElevation, out int isElevated, sizeof(int), out _)
+                       && isElevated != 0;
+            }
+            finally { CloseHandle(hToken); }
+        }
+        finally { CloseHandle(hProc); }
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

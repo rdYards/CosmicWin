@@ -9,11 +9,22 @@ namespace HyprWin.Core;
 
 /// <summary>
 /// Named Pipe IPC Server providing hyprctl-compatible CLI and external automation.
-/// Pipe: \\.\pipe\hyprwin-ipc
+/// Pipe: \\.\pipe\hyprwin-ipc (restricted to the current user)
 /// </summary>
 public sealed class IpcServer : IDisposable
 {
-    public const string PipeName = "hyprwin-ipc";
+    /// <summary>
+    /// Pipe name. Set HYPRWIN_INSTANCE (e.g. "dev") to run a second, isolated instance
+    /// whose CLI commands do not reach the installed one.
+    /// </summary>
+    public static readonly string PipeName = BuildPipeName(Environment.GetEnvironmentVariable("HYPRWIN_INSTANCE"));
+
+    public static string BuildPipeName(string? instance)
+    {
+        if (string.IsNullOrWhiteSpace(instance)) return "hyprwin-ipc";
+        var safe = new string(instance.Where(char.IsLetterOrDigit).Take(32).ToArray());
+        return safe.Length == 0 ? "hyprwin-ipc" : $"hyprwin-ipc-{safe}";
+    }
     private readonly Func<string, Task<string>> _commandHandler;
     private CancellationTokenSource? _cts;
     private Task? _serverTask;
@@ -44,7 +55,8 @@ public sealed class IpcServer : IDisposable
                     PipeDirection.InOut,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    // CurrentUserOnly: the pipe ACL admits only the account running HyprWin.
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
                 await pipeServer.WaitForConnectionAsync(ct);
 
