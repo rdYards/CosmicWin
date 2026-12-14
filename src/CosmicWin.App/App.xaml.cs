@@ -208,10 +208,17 @@ public partial class App : Application
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("COSMICWIN_INSTANCE")))
                 AutostartManager.SyncAtStartup(config.General.Autostart);
 
+            if (_configManager.LoadError != null)
+                NotifyConfigProblem(_configManager.LoadError);
+            else if (_configManager.CreatedDefault)
+                Notify("CosmicWin is running. Win+arrows moves focus, Win+Shift+arrows moves windows. " +
+                       $"Right-click this icon for the settings file. {KeybindRegistrar.PanicShortcut} quits and puts every window back.");
+
             _monitorManager.MonitorChanged += OnMonitorsChanged;
             SetupDisplayChangeHook();
 
             _configManager.ConfigChanged += OnConfigChanged;
+            _configManager.ConfigError += error => Dispatcher.BeginInvoke(() => NotifyConfigProblem(error));
             _configManager.StartWatching();
 
             Logger.Instance.Info("CosmicWin started successfully");
@@ -639,6 +646,10 @@ public partial class App : Application
             RetileAll();
         });
     }
+
+    private void NotifyConfigProblem(string error) =>
+        Notify("The config file has an error, so the previous settings stay in use. " + error,
+            H.NotifyIcon.Core.NotificationIcon.Warning);
 
     // ──────────────── IPC ────────────────
 

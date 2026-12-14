@@ -100,6 +100,67 @@ public class SlimConfigTests
     }
 }
 
+public class OutOfTheBoxTests
+{
+    private static string TempConfig() =>
+        Path.Combine(Path.GetTempPath(), $"cosmicwin-test-{Guid.NewGuid():N}.toml");
+
+    [Fact]
+    public void First_load_creates_the_file_and_reports_it()
+    {
+        var path = TempConfig();
+        try
+        {
+            using var manager = new ConfigManager(path);
+            manager.Load();
+            Assert.True(manager.CreatedDefault);
+            Assert.Null(manager.LoadError);
+            Assert.True(File.Exists(path));
+
+            manager.Load();
+            Assert.False(manager.CreatedDefault);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void A_broken_config_is_reported_and_left_untouched()
+    {
+        var path = TempConfig();
+        const string broken = "[general\nworkspace_count = = 3\n# my notes";
+        try
+        {
+            File.WriteAllText(path, broken);
+            using var manager = new ConfigManager(path);
+            var config = manager.Load();
+
+            Assert.NotNull(manager.LoadError);
+            Assert.Equal(broken, File.ReadAllText(path));
+            Assert.False(File.Exists(path + ".broken"));
+            Assert.Equal(new KeybindsConfig().FocusLeft, config.Keybinds.FocusLeft); // defaults in use
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Defaults_suit_a_single_monitor_work_pc()
+    {
+        var path = TempConfig();
+        try
+        {
+            File.WriteAllText(path, DefaultConfig.Content);
+            using var manager = new ConfigManager(path);
+            foreach (var config in new[] { new CosmicWinConfig(), manager.Load() })
+            {
+                Assert.Equal("virtual", config.General.WorkspaceMode); // SUPER+2 works with one monitor
+                Assert.False(config.Animations.Enabled);
+                Assert.False(config.General.Autostart);
+            }
+        }
+        finally { File.Delete(path); }
+    }
+}
+
 public class CosmicKeybindTests
 {
     [Fact]

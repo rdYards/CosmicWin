@@ -22,6 +22,15 @@ public sealed class ConfigManager : IDisposable
     /// <summary>Fired when config is successfully reloaded. Passes the new config snapshot.</summary>
     public event Action<CosmicWinConfig>? ConfigChanged;
 
+    /// <summary>Fired when an edited config file could not be read; the previous settings stay active.</summary>
+    public event Action<string>? ConfigError;
+
+    /// <summary>True when the last <see cref="Load"/> had to create the config file (first run).</summary>
+    public bool CreatedDefault { get; private set; }
+
+    /// <summary>Why the last <see cref="Load"/> fell back to built-in defaults, or null if it read the file.</summary>
+    public string? LoadError { get; private set; }
+
     public ConfigManager(string? configPath = null)
     {
         _configPath = configPath ?? ResolveConfigPath();
@@ -73,10 +82,14 @@ public sealed class ConfigManager : IDisposable
         if (!Directory.Exists(dir))
             Directory.CreateDirectory(dir);
 
+        CreatedDefault = false;
+        LoadError = null;
+
         if (!File.Exists(_configPath))
         {
             Logger.Instance.Info($"Config file not found, generating default at: {_configPath}");
             File.WriteAllText(_configPath, DefaultConfig.Content, System.Text.Encoding.UTF8);
+            CreatedDefault = true;
         }
 
         try
@@ -86,17 +99,11 @@ public sealed class ConfigManager : IDisposable
         }
         catch (Exception ex)
         {
-            Logger.Instance.Error("Config file has syntax errors, regenerating default config", ex);
-
-            // Back up the broken config so the user doesn't lose custom values
-            var backupPath = _configPath + ".broken";
-            try { File.Copy(_configPath, backupPath, overwrite: true); } catch { }
-
-            // Overwrite with clean default config
-            File.WriteAllText(_configPath, DefaultConfig.Content, System.Text.Encoding.UTF8);
-            _current = ParseConfig(_configPath);
-
-            Logger.Instance.Info($"Default config restored. Broken config backed up to: {backupPath}");
+            // Never touch the user's file: run on built-in defaults until it is fixed.
+            // Saving a corrected file is picked up by the watcher like any other edit.
+            Logger.Instance.Error("Config file could not be read, using built-in defaults", ex);
+            _current = new CosmicWinConfig();
+            LoadError = ex.Message;
         }
 
         return _current;
@@ -142,6 +149,7 @@ public sealed class ConfigManager : IDisposable
         catch (Exception ex)
         {
             Logger.Instance.Error("Failed to reload config, keeping previous config", ex);
+            try { ConfigError?.Invoke(ex.Message); } catch { /* a notification must not break the watcher */ }
         }
     }
 
