@@ -16,6 +16,7 @@ public sealed class MouseHook : IDisposable
     private readonly WorkspaceManager _workspaceManager;
     private readonly TilingEngine _tilingEngine;
     private readonly MonitorManager _monitorManager;
+    private readonly DragTileController _dragTile;
 
     private IntPtr _hookId = IntPtr.Zero;
     private NativeMethods.LowLevelMouseProc? _hookProc;
@@ -33,8 +34,10 @@ public sealed class MouseHook : IDisposable
         WindowTracker windowTracker,
         WorkspaceManager workspaceManager,
         TilingEngine tilingEngine,
-        MonitorManager monitorManager)
+        MonitorManager monitorManager,
+        DragTileController dragTile)
     {
+        _dragTile = dragTile;
         _windowTracker = windowTracker;
         _workspaceManager = workspaceManager;
         _tilingEngine = tilingEngine;
@@ -192,6 +195,11 @@ public sealed class MouseHook : IDisposable
                 newX, newY, _startWindowBounds.Width, _startWindowBounds.Height,
                 NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_DEFERERASE);
         }
+        else
+        {
+            // Tiled window: it stays put while a translucent preview shows where it would land.
+            _dragTile.Preview(_draggedHwnd, pt.X, pt.Y);
+        }
     }
 
     private void EndDrag(NativeMethods.POINT pt)
@@ -204,20 +212,10 @@ public sealed class MouseHook : IDisposable
 
         try
         {
-            if (_draggedWindow != null && !_draggedWindow.IsFloating && _draggedWorkspace != null)
-            {
-                var targetHwnd = GetTargetWindow(pt);
-                if (targetHwnd != IntPtr.Zero && targetHwnd != _draggedHwnd)
-                {
-                    var targetWs = _workspaceManager.FindWorkspaceForWindow(targetHwnd);
-                    if (targetWs == _draggedWorkspace)
-                    {
-                        _tilingEngine.SwapWindows(_draggedWorkspace, _draggedHwnd, targetHwnd);
-                        _tilingEngine.TileWorkspace(_draggedWorkspace, animate: true);
-                        Logger.Instance.Debug($"Mouse-swapped window {_draggedHwnd} with {targetHwnd}");
-                    }
-                }
-            }
+            if (_draggedWindow != null && !_draggedWindow.IsFloating)
+                _dragTile.Commit(_draggedHwnd, pt.X, pt.Y);
+            else
+                _dragTile.Cancel();
         }
         finally
         {

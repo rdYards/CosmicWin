@@ -50,13 +50,17 @@ resize_down    = "SUPER+CTRL+DOWN"
 minimize_all = "SUPER+D"               # Minimize all windows on current workspace
 minimize_window = "SUPER+M"            # Minimize active window
 restore_minimized = "SUPER+SHIFT+M"    # Restore minimized windows on current workspace
-toggle_special_workspace = "SUPER+S"   # Toggle special scratchpad workspace overlay
+toggle_special_workspace = "SUPER+GRAVE"    # Show/hide the scratchpad workspace (key left of 1)
 move_to_special_workspace = "SUPER+ALT+S"   # Move focused window to scratchpad
-toggle_layout = "SUPER+SPACE"          # Toggle between Dwindle (BSP) and Master/Stack layout
-swap_horizontal = "SUPER+SHIFT+X"      # Mirror windows left↔right in workspace
-swap_vertical   = "SUPER+SHIFT+Y"      # Mirror windows top↔bottom in workspace
-rotate_split_vertical   = "SUPER+Y"    # Set active window's split to side-by-side
-rotate_split_horizontal = "SUPER+X"    # Set active window's split to top/bottom
+
+# Tiling, same keys as the COSMIC desktop. These replace the Windows meaning of the combo
+# (Win+S search, Win+X quick menu); set one to "" to give the combo back to Windows.
+toggle_tiling      = "SUPER+Y"         # Auto-tiling on/off for the current workspace
+toggle_orientation = "SUPER+O"         # Flip the focused group: side by side <-> top to bottom
+toggle_stack       = "SUPER+S"         # Make the focused tile a stack (tabs) / dissolve it
+swap_window        = "SUPER+X"         # Mark a window; press again on another to swap the two
+# COSMIC also offers SUPER+H/J/K/L for focus. Windows reserves Win+L (lock) and does not
+# let any program take it over, so only the arrow keys are bound by default.
 
 # ─────────────────────── Windows shortcuts ───────────────────────
 # A tap of the Windows key still opens the Start menu, and any Win+key combo that is
@@ -103,7 +107,7 @@ gaps_inner   = 4    # Pixels between adjacent windows
 gaps_outer   = 0    # Pixels from screen edges
 border_size  = 2    # Active/inactive border thickness
 rounding     = 8    # Corner radius in pixels
-master_ratio = 0.55 # Master window ratio in Master/Stack mode (0.2 - 0.8)
+stack_tab_height = 28 # Height in pixels of the tab strip above a stack
 
 # ─────────────────────── Theme ───────────────────────
 # Colors in hex format. Catppuccin Mocha palette by default.

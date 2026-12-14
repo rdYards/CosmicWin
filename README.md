@@ -8,8 +8,8 @@ It runs as an ordinary user process (no administrator rights, no drivers, no ins
 it can be used on managed work machines. See
 [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it touches.
 
-> **Status: early.** The foundation works today (tiling, workspaces, keybinds). The
-> COSMIC-specific behaviour is the roadmap below, not yet the shipped feature set. The code,
+> **Status: early.** The COSMIC tiling model below is implemented and its layout logic is
+> covered by tests, but the Windows side has had little real-world use yet. The code,
 > executable and config still carry the name of the project it started from, HyprWin; that
 > rename is pending.
 
@@ -23,19 +23,29 @@ the COSMIC desktop.
 | 1 | Unelevated operation, safe on managed PCs | Done |
 | 2 | Tiling maths in a pure, unit-tested library | Done |
 | 3 | Slim down: tiling only, the Windows taskbar and Start menu stay in charge | Done |
-| 4 | N-ary tiling tree (groups with any number of children) | Next |
+| 4 | N-ary tiling tree (groups with any number of children) | Done |
 | 5 | Per-workspace auto-tile toggle with floating exceptions | Planned |
-| 6 | Stacks: several windows tabbed in one tile | Planned |
-| 7 | Tree-aware focus, move and swap, orientation toggle | Planned |
-| 8 | Drag-to-tile with drop-zone hints and an active-window hint | Planned |
-| 9 | COSMIC keybinding preset | Planned |
+| 6 | Stacks: several windows tabbed in one tile | Done |
+| 7 | Tree-aware focus, move and swap, orientation toggle | Done |
+| 8 | Drag-to-tile with drop-zone hints and an active-window hint | Done |
+| 9 | COSMIC keybindings as the defaults | Done |
+| 10 | Rename code, executable and config folder to CosmicWin | Planned |
+| 11 | Daily use on a managed PC, first tagged release | Planned |
 
 ## What works today
 
-- **Automatic tiling**: each new window splits the focused one (binary dwindle layout), with
-  configurable gaps and a master/stack alternative.
+- **Automatic tiling**: each new window splits the focused tile along its longer side.
+  Tiles live in a tree of rows and columns that can hold any number of windows, with
+  configurable gaps. Tiling can be switched off per workspace, and single windows can float.
+- **Stacks**: turn a tile into a stack and the windows in it share the space, with a tab
+  strip on top. New windows opened while a stack is focused join it as tabs.
+- **Tree-aware move**: moving a window trades places with its neighbour, joins the
+  neighbouring stack or group, steps out of its own group, and at the edge of the screen
+  continues onto the next monitor.
+- **Drag-to-tile**: drag a window by its title bar (or `SUPER`+drag anywhere on it) over
+  another tile. A translucent preview shows where it will land: an edge splits that tile on
+  that side, the middle swaps the two or adds the window to a stack.
 - **Workspaces**: independent workspaces per monitor plus a scratchpad overlay.
-- **Keyboard and mouse control**: focus, move, resize, float, fullscreen, swap by dragging.
 - **Active-window border**, window rules, per-process exclusions.
 - **TOML config with live reload** (no settings GUI), and a small CLI over a per-user named pipe.
 - Elevated windows (Task Manager, admin terminals) are left alone, because Windows does not
@@ -48,27 +58,40 @@ usual. The tray icon offers Pause tiling, Reload config and Quit.
 
 ### Default shortcuts
 
-`SUPER` is the Windows key. These are the inherited defaults and will change when the
-COSMIC preset lands.
+`SUPER` is the Windows key. The tiling keys follow the COSMIC desktop. Every shortcut can be
+changed in the config file; set one to `""` to hand the combination back to Windows.
 
 | Shortcut | Action |
 |---|---|
 | `SUPER + ←/→/↑/↓` | Focus window in direction |
-| `SUPER + SHIFT + ←/→/↑/↓` | Swap window in direction / move to adjacent monitor |
+| `SUPER + SHIFT + ←/→/↑/↓` | Move window through the tiles, then to the next monitor |
 | `SUPER + CTRL + ←/→/↑/↓` | Resize focused window |
 | `SUPER + Q` | Close window |
 | `SUPER + T` | Toggle floating |
 | `SUPER + F` | Toggle fullscreen |
 | `SUPER + 1/2/3` | Switch workspace |
 | `SUPER + SHIFT + 1/2/3` | Move window to workspace |
-| `SUPER + S` | Toggle scratchpad |
+| `SUPER + Y` | Auto-tiling on/off for the current workspace |
+| `SUPER + O` | Flip the focused group between side by side and top to bottom |
+| `SUPER + S` | Make the focused tile a stack / dissolve the stack |
+| `SUPER + X` | Swap: press on one window, then on another, and they trade places |
+| `` SUPER + ` `` | Toggle scratchpad |
 | `SUPER + ALT + S` | Move window to scratchpad |
 | `SUPER + M` / `SUPER + SHIFT + M` | Minimize window / restore minimized |
-| `SUPER + SPACE` | Toggle dwindle / master-stack layout |
 | `SUPER + RETURN` | Launch terminal |
-| `SUPER + drag (left button)` | Drop a window on another to swap them |
-| `SUPER + drag (right button)` | Resize the split under the pointer |
+| `SUPER + drag (left button)` | Drag-to-tile without aiming for the title bar |
+| `SUPER + drag (right button)` | Resize the tile under the pointer |
 | `CTRL + ALT + SHIFT + Q` | **Panic key**: quit and put every window back |
+
+In a stack, `SUPER + ←/→` walks the tabs before leaving the stack, and
+`SUPER + SHIFT + ←/→` reorders them. Clicking a tab brings that window to the front.
+
+Differences from COSMIC that come from Windows itself:
+
+- COSMIC also binds `SUPER + H/J/K/L`. Windows reserves `Win+L` for locking the PC and does
+  not let programs take it over, so only the arrow keys are bound.
+- `SUPER + S` and `SUPER + X` replace Windows Search and the Win+X quick menu. Search is
+  still one tap of the Windows key away; the quick menu is a right-click on Start.
 
 ### Configuration
 

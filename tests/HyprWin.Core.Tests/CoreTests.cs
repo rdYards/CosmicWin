@@ -100,6 +100,45 @@ public class SlimConfigTests
     }
 }
 
+public class CosmicKeybindTests
+{
+    [Fact]
+    public void Cosmic_tiling_keys_are_the_defaults_in_code_and_in_the_generated_file()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hyprwin-test-{Guid.NewGuid():N}.toml");
+        try
+        {
+            File.WriteAllText(path, DefaultConfig.Content);
+            using var manager = new ConfigManager(path);
+            foreach (var kb in new[] { new KeybindsConfig(), manager.Load().Keybinds })
+            {
+                Assert.Equal("SUPER+Y", kb.ToggleTiling);
+                Assert.Equal("SUPER+O", kb.ToggleOrientation);
+                Assert.Equal("SUPER+S", kb.ToggleStack);
+                Assert.Equal("SUPER+X", kb.SwapWindow);
+                Assert.Equal("SUPER+GRAVE", kb.ToggleSpecialWorkspace);
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Punctuation_key_names_parse()
+    {
+        Assert.Equal(0xC0u, (uint)KeybindParser.Parse("SUPER+GRAVE").VirtualKey);
+        Assert.NotNull(KeybindParser.TryParse("SUPER+SHIFT+MINUS"));
+    }
+
+    [Fact]
+    public void No_default_keybind_uses_win_l_which_windows_reserves_for_locking()
+    {
+        var kb = new KeybindsConfig();
+        var lockCombo = KeybindParser.Parse("SUPER+L");
+        foreach (var prop in kb.GetType().GetProperties().Where(p => p.PropertyType == typeof(string)))
+            Assert.NotEqual(lockCombo, KeybindParser.Parse((string)prop.GetValue(kb)!));
+    }
+}
+
 public class IpcServerTests
 {
     [Theory]

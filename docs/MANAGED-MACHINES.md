@@ -8,9 +8,11 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Behaviour | Why | API |
 |---|---|---|
 | Global low-level keyboard hook | Catch `Win+…` shortcuts | `SetWindowsHookEx(WH_KEYBOARD_LL)` |
-| Global low-level mouse hook | `Win`+drag to move/resize tiles | `SetWindowsHookEx(WH_MOUSE_LL)` |
+| Global low-level mouse hook | `Win`+drag to move/resize tiles; only acts while `Win` is held | `SetWindowsHookEx(WH_MOUSE_LL)` |
 | Synthesizes key presses | The hook holds the `Win` key back to detect shortcuts, then replays a lone `Win` tap (Start menu) and any `Win+key` combo it does not own, so Windows shortcuts keep working | `keybd_event` |
-| Watches window create/destroy/focus events | Know what to tile | `SetWinEventHook` (out-of-context) |
+| Watches window create/destroy/focus/move events | Know what to tile, and where a dragged window was dropped | `SetWinEventHook` (out-of-context) |
+| Reads other windows' captions | Labels on the tab strip of a stack; window titles are shown on screen and appear in the local log file next to window events; they are never sent anywhere | `GetWindowText` |
+| Draws small borderless windows of its own | Active-window border, tab strip above a stack, translucent drop preview while dragging. None of them takes keyboard focus | WPF windows with `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` |
 | Moves, resizes, shows and hides other apps' windows | Tiling and workspaces | `SetWindowPos`, `ShowWindow` |
 | Per-user named pipe `\\.\pipe\hyprwin-ipc` | `hyprwinctl` CLI | ACL: current user only |
 | Reads/writes `%APPDATA%\HyprWin\` | Config and log | |

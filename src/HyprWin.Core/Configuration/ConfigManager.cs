@@ -226,16 +226,15 @@ public sealed class ConfigManager : IDisposable
             ResizeRight = GetString(t, "resize_right", "SUPER+CTRL+RIGHT"),
             ResizeUp = GetString(t, "resize_up", "SUPER+CTRL+UP"),
             ResizeDown = GetString(t, "resize_down", "SUPER+CTRL+DOWN"),
-            SwapHorizontal = GetString(t, "swap_horizontal", "SUPER+SHIFT+X"),
-            SwapVertical = GetString(t, "swap_vertical", "SUPER+SHIFT+Y"),
-            RotateSplitVertical = GetString(t, "rotate_split_vertical", "SUPER+X"),
-            RotateSplitHorizontal = GetString(t, "rotate_split_horizontal", "SUPER+Y"),
+            ToggleTiling = GetString(t, "toggle_tiling", "SUPER+Y"),
+            ToggleOrientation = GetString(t, "toggle_orientation", "SUPER+O"),
+            ToggleStack = GetString(t, "toggle_stack", "SUPER+S"),
+            SwapWindow = GetString(t, "swap_window", "SUPER+X"),
             MinimizeAll = GetString(t, "minimize_all", "SUPER+D"),
             MinimizeWindow = GetString(t, "minimize_window", "SUPER+M"),
             RestoreMinimized = GetString(t, "restore_minimized", "SUPER+SHIFT+M"),
-            ToggleSpecialWorkspace = GetString(t, "toggle_special_workspace", "SUPER+S"),
+            ToggleSpecialWorkspace = GetString(t, "toggle_special_workspace", "SUPER+GRAVE"),
             MoveToSpecialWorkspace = GetString(t, "move_to_special_workspace", "SUPER+ALT+S"),
-            ToggleLayout = GetString(t, "toggle_layout", "SUPER+SPACE"),
         };
     }
 
@@ -288,7 +287,7 @@ public sealed class ConfigManager : IDisposable
             GapsOuter = GetInt(t, "gaps_outer", 0),
             BorderSize = GetInt(t, "border_size", 2),
             Rounding = GetInt(t, "rounding", 8),
-            MasterRatio = GetDouble(t, "master_ratio", 0.55),
+            StackTabHeight = GetInt(t, "stack_tab_height", 28),
         };
     }
 

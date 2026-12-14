@@ -6,27 +6,26 @@ namespace HyprWin.Layout;
 public static class LayoutRenderer
 {
     /// <summary>
-    /// Render leaves onto a character grid. Each window is filled with a letter (A, B, ...)
-    /// in leaf order; '.' is uncovered space (gaps).
+    /// Render tiles onto a character grid. Each window gets a letter by its id (1 = A,
+    /// 2 = B, ...); a tile shows its active window, in lower case if it is a stack.
+    /// '.' is uncovered space (gaps).
     /// </summary>
-    public static string ToAscii(BspNode? root, Rect area, int columns = 40, int rows = 12)
+    public static string ToAscii(LayoutTree tree, Rect area, int columns = 40, int rows = 12)
     {
         var grid = new char[rows, columns];
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < columns; c++)
                 grid[r, c] = '.';
 
-        if (root != null && area.Width > 0 && area.Height > 0)
+        if (area.Width > 0 && area.Height > 0)
         {
-            int i = 0;
-            foreach (var leaf in root.GetLeaves())
+            foreach (var tile in tree.Tiles)
             {
-                char ch = (char)('A' + i++ % 26);
-                var rc = leaf.ComputedRect;
+                char ch = (char)((tile.IsStack ? 'a' : 'A') + (int)((tile.Active - 1) % 26));
+                var rc = tile.Rect;
                 for (int r = 0; r < rows; r++)
                 {
-                    // Sample the centre of each cell.
-                    int y = area.Top + (int)((r + 0.5) * area.Height / rows);
+                    int y = area.Top + (int)((r + 0.5) * area.Height / rows); // cell centre
                     if (y < rc.Top || y >= rc.Bottom) continue;
                     for (int c = 0; c < columns; c++)
                     {
@@ -44,5 +43,20 @@ public static class LayoutRenderer
             if (r < rows - 1) sb.Append('\n');
         }
         return sb.ToString();
+    }
+
+    /// <summary>One-line structural dump, e.g. <c>H[1 V[2 S(3 4*)]]</c> (* = active tab).</summary>
+    public static string ToText(LayoutTree tree) => tree.Root == null ? "(empty)" : Text(tree.Root);
+
+    private static string Text(Node node)
+    {
+        if (node is TileNode tile)
+        {
+            if (!tile.IsStack) return tile.Active.ToString();
+            return "S(" + string.Join(" ", tile.Windows.Select((w, i) => i == tile.ActiveIndex ? w + "*" : w.ToString())) + ")";
+        }
+        var group = (GroupNode)node;
+        return (group.Orientation == Orientation.Horizontal ? "H[" : "V[")
+               + string.Join(" ", group.Children.Select(Text)) + "]";
     }
 }

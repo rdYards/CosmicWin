@@ -12,14 +12,14 @@ public class Workspace
     public List<ManagedWindow> Windows { get; } = new();
     public ManagedWindow? FocusedWindow { get; set; }
 
-    /// <summary>The BSP tree for this workspace's tiling layout.</summary>
-    public BspNode? LayoutRoot { get; set; }
+    /// <summary>The tiling tree of this workspace.</summary>
+    public HyprWin.Layout.LayoutTree Layout { get; } = new();
 
-    /// <summary>Layout mode: "dwindle" (BSP) or "master" (Master/Stack).</summary>
-    public string LayoutMode { get; set; } = "dwindle";
-
-    /// <summary>Master window size ratio for master/stack layout.</summary>
-    public double MasterRatio { get; set; } = 0.55;
+    /// <summary>
+    /// Auto-tiling switch for this workspace (COSMIC Super+Y). When off, windows float
+    /// freely and nothing on this workspace is moved by the tiling engine.
+    /// </summary>
+    public bool TilingEnabled { get; set; } = true;
 
     /// <summary>True if this is a special overlay scratchpad workspace.</summary>
     public bool IsSpecial { get; init; } = false;

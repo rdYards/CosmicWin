@@ -73,12 +73,13 @@ public sealed class IpcCommandHandler
                 break;
             case "togglespecialworkspace": _dispatcher.ToggleSpecialWorkspace(); break;
             case "movetospecialworkspace": _dispatcher.MoveToSpecialWorkspace(); break;
-            case "togglelayout": _dispatcher.ToggleLayout(); break;
+            case "toggletiling": _dispatcher.ToggleTiling(); break;
+            case "toggleorientation": _dispatcher.ToggleOrientation(); break;
+            case "togglestack": _dispatcher.ToggleStack(); break;
+            case "swapwindow": _dispatcher.SwapWithMarked(); break;
             case "togglefloat": _dispatcher.ToggleFloat(); break;
             case "fullscreen": _dispatcher.ToggleFullscreen(); break;
             case "closewindow": _dispatcher.CloseWindow(); break;
-            case "swaphorizontal": _dispatcher.SwapHorizontal(); break;
-            case "swapvertical": _dispatcher.SwapVertical(); break;
             case "reload": _reloadConfig(); break;
             case "focus":
                 switch (arg)

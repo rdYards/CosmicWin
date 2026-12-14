@@ -24,6 +24,14 @@ public partial class App : Application
     private WindowDispatcher _dispatcher = null!;
     private AnimationEngine _animationEngine = null!;
     private BorderRenderer _borderRenderer = null!;
+    private DropPreviewOverlay _dropPreview = null!;
+    private StackTabRenderer _stackTabs = null!;
+    private DragTileController _dragTile = null!;
+    private DispatcherTimer? _dragTimer;
+    private DispatcherTimer? _tabTitleTimer;
+    private IntPtr _nativeDragHwnd;
+    private NativeMethods.RECT _nativeDragStart;
+    private bool _tabRefreshQueued;
     private WindowRuleEngine _windowRuleEngine = null!;
     private IpcServer _ipcServer = null!;
     private IpcCommandHandler _ipcHandler = null!;
@@ -120,11 +128,22 @@ public partial class App : Application
             _workspaceManager.Initialize(config.General.WorkspaceCount);
 
             _tilingEngine = new TilingEngine(_monitorManager, _animationEngine);
-            _tilingEngine.UpdateLayout(config.Layout.GapsInner, config.Layout.GapsOuter);
+            _tilingEngine.UpdateLayout(config.Layout.GapsInner, config.Layout.GapsOuter, config.Layout.StackTabHeight);
+            _tilingEngine.LayoutChanged += _ => QueueStackTabRefresh();
+
+            // Overlays: drop preview for drag-to-tile, tab strips above stacks
+            _dropPreview = new DropPreviewOverlay();
+            _dropPreview.Start();
+            _stackTabs = new StackTabRenderer(NativeMethods.GetWindowTitle, hwnd => NativeMethods.ForceForegroundWindow(hwnd));
+            _dragTile = new DragTileController(_workspaceManager, _tilingEngine, _monitorManager, _dropPreview);
 
             _dispatcher = new WindowDispatcher(_windowTracker, _workspaceManager, _tilingEngine, _monitorManager);
             _dispatcher.SetTerminalCommand(config.General.TerminalCommand);
             _dispatcher.SetWorkspaceMode(config.General.WorkspaceMode);
+            _dispatcher.SwapMarkChanged += OnSwapMarkChanged;
+            _dispatcher.TilingToggled += ws => Notify(ws.TilingEnabled
+                ? "Tiling on for this workspace"
+                : "Tiling off for this workspace: windows float");
 
             // Keyboard hook (must be installed on the UI thread)
             _keyboardHook = new KeyboardHook();
@@ -143,6 +162,13 @@ public partial class App : Application
             _windowTracker.FocusChanged += OnFocusChanged;
             _windowTracker.WindowRestored += hwnd => RetileWorkspaceOf(hwnd);
             _windowTracker.WindowMinimized += hwnd => RetileWorkspaceOf(hwnd);
+            _windowTracker.WindowMoveSizeStart += OnWindowDragStart;
+            _windowTracker.WindowMoveSizeEnd += OnWindowDragEnd;
+
+            // Window captions change (browser tabs, documents): keep stack tabs current.
+            _tabTitleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _tabTitleTimer.Tick += (_, _) => RefreshStackTabs();
+            _tabTitleTimer.Start();
 
             RetileAll();
 
@@ -150,8 +176,8 @@ public partial class App : Application
             ApplyTheme(config);
             _borderRenderer.Start();
 
-            // Mouse hook (Super + left drag = swap, Super + right drag = resize)
-            _mouseHook = new MouseHook(_windowTracker, _workspaceManager, _tilingEngine, _monitorManager);
+            // Mouse hook (Super + left drag = drag-to-tile, Super + right drag = resize)
+            _mouseHook = new MouseHook(_windowTracker, _workspaceManager, _tilingEngine, _monitorManager, _dragTile);
             _mouseHook.Install();
 
             _ipcHandler = new IpcCommandHandler(_dispatcher, _windowTracker, ReloadConfig);
@@ -192,6 +218,10 @@ public partial class App : Application
             _mouseHook?.Dispose();
             _keyboardHook?.Dispose();
             _borderRenderer?.Dispose();
+            _dragTimer?.Stop();
+            _tabTitleTimer?.Stop();
+            _stackTabs?.Dispose();
+            _dropPreview?.Dispose();
 
             // Put every managed window back where it was before CosmicWin started
             _windowTracker?.RestoreAllWindows();
@@ -271,6 +301,9 @@ public partial class App : Application
         {
             _mouseHook.Uninstall();
             _borderRenderer.Hide();
+            _dragTimer?.Stop();
+            _dropPreview.Hide();
+            _stackTabs.HideAll();
         }
         else
         {
@@ -310,6 +343,111 @@ public partial class App : Application
         if (ws != null) Retile(ws, animate: false);
     }
 
+    // ──────────────── Stacks and drag-to-tile ────────────────
+
+    /// <summary>
+    /// Layout changes can arrive in bursts and from inside hook callbacks: redraw the tab
+    /// strips once, afterwards, on the dispatcher.
+    /// </summary>
+    private void QueueStackTabRefresh()
+    {
+        if (_tabRefreshQueued || _shuttingDown) return;
+        _tabRefreshQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            _tabRefreshQueued = false;
+            RefreshStackTabs();
+        });
+    }
+
+    private void RefreshStackTabs()
+    {
+        if (_shuttingDown || _stackTabs == null) return;
+        if (_paused)
+        {
+            _stackTabs.HideAll();
+            return;
+        }
+
+        var visible = new List<Workspace>();
+        foreach (var mon in _monitorManager.Monitors)
+        {
+            var ws = _workspaceManager.GetActiveWorkspace(mon.Index);
+            if (ws != null) visible.Add(ws);
+        }
+        _stackTabs.Refresh(visible);
+    }
+
+    /// <summary>Show the swap mark (Super+X) as a tint over the marked window.</summary>
+    private void OnSwapMarkChanged(IntPtr hwnd)
+    {
+        if (hwnd != IntPtr.Zero && NativeMethods.GetWindowRect(hwnd, out var rect))
+            _dropPreview.Show(rect);
+        else
+            _dropPreview.Hide();
+    }
+
+    /// <summary>The user grabbed a window by its title bar or border.</summary>
+    private void OnWindowDragStart(IntPtr hwnd)
+    {
+        if (_paused || _shuttingDown) return;
+        var ws = _workspaceManager.FindWorkspaceForWindow(hwnd);
+        if (ws == null || !ws.Layout.Contains(hwnd)) return;
+
+        _nativeDragHwnd = hwnd;
+        NativeMethods.GetWindowRect(hwnd, out _nativeDragStart);
+
+        _dragTimer ??= CreateDragTimer();
+        _dragTimer.Start();
+    }
+
+    private DispatcherTimer CreateDragTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        timer.Tick += (_, _) =>
+        {
+            if (_nativeDragHwnd == IntPtr.Zero) { timer.Stop(); return; }
+            // Only a move shows drop zones; resizing by a border keeps its size changing.
+            if (!NativeMethods.GetWindowRect(_nativeDragHwnd, out var now) || SizeChanged(now))
+            {
+                _dropPreview.Hide();
+                return;
+            }
+            if (NativeMethods.GetCursorPos(out var pt))
+                _dragTile.Preview(_nativeDragHwnd, pt.X, pt.Y);
+        };
+        return timer;
+    }
+
+    private bool SizeChanged(NativeMethods.RECT now) =>
+        Math.Abs(now.Width - _nativeDragStart.Width) > 2 || Math.Abs(now.Height - _nativeDragStart.Height) > 2;
+
+    /// <summary>The user let go: tile the window where it was dropped.</summary>
+    private void OnWindowDragEnd(IntPtr hwnd)
+    {
+        _dragTimer?.Stop();
+        bool tracked = _nativeDragHwnd == hwnd && hwnd != IntPtr.Zero;
+        _nativeDragHwnd = IntPtr.Zero;
+        if (!tracked || _paused || _shuttingDown)
+        {
+            _dropPreview.Hide();
+            return;
+        }
+
+        if (!NativeMethods.GetWindowRect(hwnd, out var now) || SizeChanged(now))
+        {
+            // Resized by hand: tiles keep their layout, so put it back.
+            _dropPreview.Hide();
+            RetileWorkspaceOf(hwnd);
+            return;
+        }
+
+        if (NativeMethods.GetCursorPos(out var pt))
+            _dragTile.Commit(hwnd, pt.X, pt.Y);
+        else
+            RetileWorkspaceOf(hwnd);
+    }
+
     // ──────────────── Event handlers ────────────────
 
     private void OnWorkspaceSwitched(int monitorIndex, int workspaceIndex)
@@ -347,6 +485,7 @@ public partial class App : Application
 
     private void OnWindowRemoved(IntPtr hwnd)
     {
+        _dispatcher.ForgetSwapMark(hwnd);
         _workspaceManager.RemoveWindow(hwnd);
         Logger.Instance.Debug($"Window removed: {hwnd}");
     }
@@ -355,6 +494,10 @@ public partial class App : Application
     {
         _workspaceManager.UpdateFocus(hwnd);
         if (_paused) return;
+
+        // Focusing a background tab of a stack (Alt+Tab, taskbar) makes it the front tab.
+        var focusedWs = _workspaceManager.FindWorkspaceForWindow(hwnd);
+        if (focusedWs != null) _tilingEngine.NoteFocus(focusedWs, hwnd);
 
         if (WindowTracker.IsFullscreenWindow(hwnd))
         {
@@ -389,6 +532,8 @@ public partial class App : Application
             config.Theme.BorderInactive,
             config.Layout.BorderSize,
             config.Layout.Rounding);
+        _stackTabs?.UpdateTheme(config.Theme.BorderActive, config.Theme.BorderInactive);
+        _dropPreview?.SetColor(config.Theme.BorderActive);
     }
 
     private void OnConfigChanged(HyprWinConfig config)
@@ -402,7 +547,7 @@ public partial class App : Application
                 _animationEngine.UpdateFromConfig(config.Animations);
                 RegisterBeziers(config);
                 LoadWindowRules(config);
-                _tilingEngine.UpdateLayout(config.Layout.GapsInner, config.Layout.GapsOuter);
+                _tilingEngine.UpdateLayout(config.Layout.GapsInner, config.Layout.GapsOuter, config.Layout.StackTabHeight);
                 ApplyTheme(config);
                 _dispatcher.SetTerminalCommand(config.General.TerminalCommand);
                 _dispatcher.SetWorkspaceMode(config.General.WorkspaceMode);

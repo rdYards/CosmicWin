@@ -67,6 +67,12 @@ public static class KeybindParser
         ["END"] = 0x23,
         ["PAGEUP"] = 0x21, ["PGUP"] = 0x21,
         ["PAGEDOWN"] = 0x22, ["PGDN"] = 0x22,
+        // Punctuation (US layout positions)
+        ["GRAVE"] = 0xC0, ["BACKTICK"] = 0xC0,
+        ["MINUS"] = 0xBD, ["EQUALS"] = 0xBB,
+        ["COMMA"] = 0xBC, ["PERIOD"] = 0xBE, ["SLASH"] = 0xBF,
+        ["SEMICOLON"] = 0xBA, ["APOSTROPHE"] = 0xDE,
+        ["LBRACKET"] = 0xDB, ["RBRACKET"] = 0xDD, ["BACKSLASH"] = 0xDC,
     };
 
     /// <summary>

@@ -4,10 +4,9 @@ using HyprWin.Layout;
 namespace HyprWin.Core;
 
 /// <summary>
-/// BSP (Binary Space Partitioning) tiling engine.
-/// Manages BSP trees per workspace and applies tiled window positions.
-/// All tree and geometry maths lives in <see cref="BspTree"/> (HyprWin.Layout, unit-tested);
-/// this class only adds the Win32 side: window state checks, DWM borders, SetWindowPos.
+/// Applies a workspace's <see cref="LayoutTree"/> to real windows. All tree logic and
+/// geometry lives in HyprWin.Layout (unit-tested); this class adds the Win32 side: which
+/// windows are tileable right now, DWM border compensation, and SetWindowPos.
 /// </summary>
 public sealed class TilingEngine
 {
@@ -15,6 +14,13 @@ public sealed class TilingEngine
     private readonly AnimationEngine _animationEngine;
     private int _gapsInner;
     private int _gapsOuter;
+    private int _stackTabHeight = 28;
+
+    /// <summary>
+    /// Raised after a workspace's layout changed or was applied, so overlays that follow
+    /// the layout (stack tab strips) can refresh.
+    /// </summary>
+    public event Action<Workspace>? LayoutChanged;
 
     public TilingEngine(MonitorManager monitorManager, AnimationEngine animationEngine)
     {
@@ -22,158 +28,191 @@ public sealed class TilingEngine
         _animationEngine = animationEngine;
     }
 
-    public void UpdateLayout(int gapsInner, int gapsOuter)
+    public void UpdateLayout(int gapsInner, int gapsOuter, int stackTabHeight)
     {
         _gapsInner = gapsInner;
         _gapsOuter = gapsOuter;
+        _stackTabHeight = Math.Clamp(stackTabHeight, 16, 64);
     }
 
-    /// <summary>
-    /// Add a window to a workspace's BSP tree, splitting the focused leaf
-    /// (or the largest one when nothing is focused).
-    /// </summary>
+    // ──────────────── Tree maintenance ────────────────
+
+    /// <summary>Area of a workspace's monitor that tiles may occupy (work area minus outer gaps).</summary>
+    private Rect TilingArea(Workspace workspace)
+    {
+        var mon = _monitorManager.GetByIndex(workspace.MonitorIndex);
+        NativeMethods.RECT work = mon?.EffectiveWorkArea ?? new NativeMethods.RECT(0, 0, 1920, 1080);
+        return ((Rect)work).Inset(_gapsOuter);
+    }
+
+    /// <summary>Make the tree's rectangles current for this workspace's monitor.</summary>
+    private void Measure(Workspace workspace) =>
+        workspace.Layout.Calculate(TilingArea(workspace), _gapsInner, _stackTabHeight);
+
+    private static nint FocusedHandle(Workspace workspace) => workspace.FocusedWindow?.Handle ?? IntPtr.Zero;
+
+    /// <summary>Add a window next to the focused one.</summary>
     public void AddWindow(Workspace workspace, IntPtr hwnd)
     {
-        workspace.LayoutRoot = BspTree.Insert(
-            workspace.LayoutRoot, hwnd, workspace.FocusedWindow?.Handle ?? IntPtr.Zero);
+        if (!workspace.TilingEnabled) return;
+        Measure(workspace);
+        workspace.Layout.Insert(hwnd, FocusedHandle(workspace));
     }
 
+    /// <summary>Remove a window; its neighbours take over the space.</summary>
+    public void RemoveWindow(Workspace workspace, IntPtr hwnd) => workspace.Layout.Remove(hwnd);
+
     /// <summary>
-    /// Remove a window from a workspace's BSP tree.
-    /// The sibling takes over the parent's space.
+    /// Bring the tree in line with the workspace's windows: stale ones are removed, new
+    /// ones split the focused tile, existing structure and sizes are kept. With tiling
+    /// switched off for the workspace the tree is emptied and windows are left alone.
     /// </summary>
-    public void RemoveWindow(Workspace workspace, IntPtr hwnd)
+    public void SyncTree(Workspace workspace)
     {
-        workspace.LayoutRoot = BspTree.Remove(workspace.LayoutRoot, hwnd);
+        if (!workspace.TilingEnabled)
+        {
+            workspace.Layout.Clear();
+            return;
+        }
+        Measure(workspace);
+        workspace.Layout.Sync(CollectTileableHandles(workspace), FocusedHandle(workspace));
     }
 
+    /// <summary>Kept for callers that used to rebuild from scratch: now the same as <see cref="SyncTree"/>.</summary>
+    public void RebuildTree(Workspace workspace) => SyncTree(workspace);
+
     /// <summary>
-    /// Calculate the layout rectangles for all windows in a workspace,
-    /// then apply them via SetWindowPos (with optional animation).
+    /// Handles of windows that should currently occupy a tile.
+    /// IsMinimized is only ever promoted to true here: EVENT_SYSTEM_MINIMIZESTART fires before
+    /// the window is iconic, so resetting it from IsIconic() would race the minimize animation
+    /// and leave a blank tile. Only the MinimizeEnd hook clears it.
+    /// </summary>
+    private static List<IntPtr> CollectTileableHandles(Workspace workspace)
+    {
+        var handles = new List<IntPtr>(workspace.Windows.Count);
+        foreach (var w in workspace.Windows)
+        {
+            if (NativeMethods.IsIconic(w.Handle))
+                w.IsMinimized = true;
+
+            if (!w.IsFloating && !w.IsFullscreen && !w.IsMinimized
+                && NativeMethods.IsWindow(w.Handle))
+                handles.Add(w.Handle);
+        }
+        return handles;
+    }
+
+    // ──────────────── Applying the layout ────────────────
+
+    /// <summary>
+    /// Position every tiled window of a workspace (optionally animated). Windows sharing a
+    /// stack all get the stack's rectangle; the active one is kept in front of the others.
     /// </summary>
     public void TileWorkspace(Workspace workspace, bool animate = true)
     {
-        if (workspace.LayoutRoot == null) return;
-
         var mon = _monitorManager.GetByIndex(workspace.MonitorIndex);
         if (mon == null) return;
 
-        // ── Validate tree consistency ────────────────────────────────────────
-        // If any leaf references a window that should no longer be tiled
-        // (gone, minimized, fullscreen, floating), sync the tree incrementally
-        // (Hyprland dwindle: preserve split ratios/directions).
-        // Build a lookup dictionary once instead of O(N*M) FirstOrDefault per leaf.
-        Dictionary<IntPtr, ManagedWindow>? windowLookup = null;
-        bool needSync = false;
-        foreach (var leaf in workspace.LayoutRoot.GetLeaves())
+        if (!workspace.TilingEnabled)
         {
-            windowLookup ??= BuildWindowLookup(workspace);
-            windowLookup.TryGetValue(leaf.WindowHandle, out var w);
-            if (w == null || w.IsFloating || w.IsFullscreen
-                || !NativeMethods.IsWindow(w.Handle)
-                || w.IsMinimized
-                || NativeMethods.IsIconic(w.Handle))
+            workspace.Layout.Clear();
+            LayoutChanged?.Invoke(workspace);
+            return;
+        }
+
+        // Drop windows that stopped being tileable since the last pass (closed, minimized,
+        // floated, fullscreen) and pick up any that became tileable.
+        var tileable = CollectTileableHandles(workspace);
+        var tree = workspace.Layout;
+        Measure(workspace);
+        if (tileable.Count != tree.Windows.Count() || tileable.Any(h => !tree.Contains(h)))
+            tree.Sync(tileable, FocusedHandle(workspace));
+
+        if (tree.IsEmpty)
+        {
+            LayoutChanged?.Invoke(workspace);
+            return;
+        }
+
+        var monBounds = mon.Bounds;
+        var lookup = new Dictionary<IntPtr, ManagedWindow>(workspace.Windows.Count);
+        foreach (var w in workspace.Windows) lookup[w.Handle] = w;
+
+        var pendingMoves = new List<(IntPtr hwnd, NativeMethods.RECT adjusted)>();
+        var stacks = new List<TileNode>();
+
+        foreach (var tile in tree.Tiles)
+        {
+            if (tile.Windows.Count > 1) stacks.Add(tile);
+            NativeMethods.RECT targetRect = tile.WindowRect;
+
+            foreach (var hwnd in tile.Windows)
             {
-                needSync = true;
-                break;
-            }
-        }
-        if (needSync)
-        {
-            SyncTree(workspace);
-            if (workspace.LayoutRoot == null) return; // nothing to tile
-        }
+                if (!lookup.TryGetValue(hwnd, out var window)) continue;
 
-        var workArea    = mon.EffectiveWorkArea;
-        var monBounds   = mon.Bounds;   // physical monitor bounds — used for clamping
+                if (NativeMethods.IsZoomed(hwnd))
+                    NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
 
-        // Apply outer gaps
-        Rect tilingArea = ((Rect)workArea).Inset(_gapsOuter);
+                var adjusted = ClampToMonitor(AdjustForDwmBorders(hwnd, targetRect), monBounds);
 
-        // Calculate layout
-        if (workspace.LayoutMode == "master")
-        {
-            BspTree.CalculateMaster(workspace.LayoutRoot, tilingArea, _gapsInner, workspace.MasterRatio);
-        }
-        else
-        {
-            BspTree.Calculate(workspace.LayoutRoot, tilingArea, _gapsInner);
-        }
-
-        // Build lookup once for O(1) hit per leaf
-        windowLookup ??= BuildWindowLookup(workspace);
-
-        // Collect windows to position, then apply as a batch via DeferWindowPos
-        // to reduce DWM recomposition passes (significant perf win with many windows).
-        var leaves = workspace.LayoutRoot.GetLeaves().ToList();
-        var pendingMoves = new List<(IntPtr hwnd, NativeMethods.RECT target, NativeMethods.RECT adjusted)>();
-
-        foreach (var leaf in leaves)
-        {
-            windowLookup.TryGetValue(leaf.WindowHandle, out var window);
-            if (window == null || window.IsFloating || window.IsFullscreen) continue;
-            if (window.IsMinimized) continue;
-
-            NativeMethods.RECT targetRect = leaf.ComputedRect;
-
-            if (NativeMethods.IsZoomed(window.Handle))
-                NativeMethods.ShowWindow(window.Handle, NativeMethods.SW_RESTORE);
-
-            var adjustedRect = ClampToMonitor(
-                AdjustForDwmBorders(window.Handle, targetRect), monBounds);
-
-            if (animate && _animationEngine.IsEnabled)
-            {
-                NativeMethods.GetWindowRect(window.Handle, out var currentRect);
-                _animationEngine.AnimateMove(window.Handle, currentRect, adjustedRect);
-            }
-            else
-            {
-                pendingMoves.Add((window.Handle, targetRect, adjustedRect));
-            }
-
-            window.Bounds = targetRect;
-        }
-
-        // Batch all non-animated moves into a single DeferWindowPos call
-        if (pendingMoves.Count > 0)
-        {
-            var hdwp = NativeMethods.BeginDeferWindowPos(pendingMoves.Count);
-            if (hdwp != IntPtr.Zero)
-            {
-                foreach (var (hwnd, _, adj) in pendingMoves)
+                if (animate && _animationEngine.IsEnabled)
                 {
-                    hdwp = NativeMethods.DeferWindowPos(hdwp, hwnd, IntPtr.Zero,
-                        adj.Left, adj.Top, adj.Width, adj.Height,
-                        NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE
-                        | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOCOPYBITS
-                        | NativeMethods.SWP_FRAMECHANGED | NativeMethods.SWP_NOSENDCHANGING);
-                    if (hdwp == IntPtr.Zero) break;
+                    NativeMethods.GetWindowRect(hwnd, out var current);
+                    _animationEngine.AnimateMove(hwnd, current, adjusted);
                 }
-                if (hdwp != IntPtr.Zero)
-                    NativeMethods.EndDeferWindowPos(hdwp);
                 else
                 {
-                    foreach (var (hwnd, _, adj) in pendingMoves)
-                        ApplyWindowPosition(hwnd, adj);
+                    pendingMoves.Add((hwnd, adjusted));
                 }
-            }
-            else
-            {
-                foreach (var (hwnd, _, adj) in pendingMoves)
-                    ApplyWindowPosition(hwnd, adj);
+                window.Bounds = targetRect;
             }
         }
+
+        ApplyBatch(pendingMoves);
+
+        // Stack order: tuck the inactive tabs directly behind the active window. This
+        // never raises anything, so floating windows above the stack stay above it.
+        foreach (var stack in stacks)
+        {
+            foreach (var hwnd in stack.Windows)
+            {
+                if (hwnd == stack.Active) continue;
+                NativeMethods.SetWindowPos(hwnd, stack.Active, 0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE
+                    | NativeMethods.SWP_ASYNCWINDOWPOS);
+            }
+        }
+
+        LayoutChanged?.Invoke(workspace);
     }
 
-    /// <summary>
-    /// Toggle between "dwindle" (BSP) and "master" (Master/Stack) layout modes.
-    /// </summary>
-    public void ToggleLayout(Workspace workspace)
+    /// <summary>Move several windows in one DeferWindowPos batch (one screen update).</summary>
+    private static void ApplyBatch(List<(IntPtr hwnd, NativeMethods.RECT adjusted)> moves)
     {
-        workspace.LayoutMode = workspace.LayoutMode == "master" ? "dwindle" : "master";
-        Logger.Instance.Info($"Workspace {workspace.Id} layout toggled to {workspace.LayoutMode}");
-        TileWorkspace(workspace, animate: true);
+        if (moves.Count == 0) return;
+
+        var hdwp = NativeMethods.BeginDeferWindowPos(moves.Count);
+        if (hdwp != IntPtr.Zero)
+        {
+            foreach (var (hwnd, adj) in moves)
+            {
+                hdwp = NativeMethods.DeferWindowPos(hdwp, hwnd, IntPtr.Zero,
+                    adj.Left, adj.Top, adj.Width, adj.Height,
+                    NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE
+                    | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOCOPYBITS
+                    | NativeMethods.SWP_FRAMECHANGED | NativeMethods.SWP_NOSENDCHANGING);
+                if (hdwp == IntPtr.Zero) break;
+            }
+            if (hdwp != IntPtr.Zero)
+            {
+                NativeMethods.EndDeferWindowPos(hdwp);
+                return;
+            }
+        }
+
+        // Batch failed (e.g. a window died mid-batch): fall back to one call per window.
+        foreach (var (hwnd, adj) in moves)
+            ApplyWindowPosition(hwnd, adj);
     }
 
     /// <summary>
@@ -238,91 +277,69 @@ public sealed class TilingEngine
         }
     }
 
-    /// <summary>Swap two windows in the BSP tree (for move operations).</summary>
-    public void SwapWindows(Workspace workspace, IntPtr hwnd1, IntPtr hwnd2)
-        => BspTree.Swap(workspace.LayoutRoot, hwnd1, hwnd2);
+    // ──────────────── Tree operations (thin wrappers) ────────────────
+
+    /// <summary>Exchange the positions of two windows.</summary>
+    public bool SwapWindows(Workspace workspace, IntPtr hwnd1, IntPtr hwnd2)
+        => workspace.Layout.Swap(hwnd1, hwnd2);
+
+    /// <summary>Window to focus when moving from <paramref name="hwnd"/> in a direction (0 = none).</summary>
+    public IntPtr FocusTarget(Workspace workspace, IntPtr hwnd, Direction direction)
+    {
+        Measure(workspace);
+        return workspace.Layout.FocusTarget(hwnd, direction);
+    }
 
     /// <summary>
-    /// Set the split direction of the focused window's immediate parent BSP node.
-    /// All other splits in the workspace remain untouched.
+    /// Move a window through the tree. False means it is at the edge of this workspace's
+    /// tree (or not tiled), so the caller may send it to the next monitor.
     /// </summary>
-    public bool RotateSplitToDirection(Workspace workspace, IntPtr hwnd, BspNode.SplitDirection direction)
-        => BspTree.SetParentDirection(workspace.LayoutRoot, hwnd, direction);
+    public bool MoveWindow(Workspace workspace, IntPtr hwnd, Direction direction)
+    {
+        Measure(workspace);
+        return workspace.Layout.Move(hwnd, direction);
+    }
 
-    /// <summary>Reverse the top-bottom order of all windows.</summary>
-    public void MirrorHorizontal(Workspace workspace)
-        => BspTree.Mirror(workspace.LayoutRoot, BspNode.SplitDirection.Vertical);
+    public bool ToggleOrientation(Workspace workspace, IntPtr hwnd)
+    {
+        Measure(workspace);
+        return workspace.Layout.ToggleOrientation(hwnd);
+    }
 
-    /// <summary>Reverse the left-right order of all windows.</summary>
-    public void MirrorVertical(Workspace workspace)
-        => BspTree.Mirror(workspace.LayoutRoot, BspNode.SplitDirection.Horizontal);
+    public bool ToggleStack(Workspace workspace, IntPtr hwnd)
+    {
+        Measure(workspace);
+        return workspace.Layout.ToggleStack(hwnd);
+    }
 
-    /// <summary>
-    /// Resize the focused window by moving the nearest ancestor split on the key's axis
-    /// in the pressed direction (RIGHT/DOWN = +, LEFT/UP = -).
-    /// </summary>
+    /// <summary>Resize by pushing a tile border in a direction (dx/dy = -1, 0, +1).</summary>
     public bool ResizeInDirection(Workspace workspace, IntPtr hwnd, int dx, int dy, double step = 0.035)
-        => BspTree.Resize(workspace.LayoutRoot, hwnd, dx, dy, step);
-
-    /// <summary>
-    /// Build a handle→window dictionary for O(1) lookups during tiling.
-    /// </summary>
-    private static Dictionary<IntPtr, ManagedWindow> BuildWindowLookup(Workspace workspace)
     {
-        var dict = new Dictionary<IntPtr, ManagedWindow>(workspace.Windows.Count);
-        foreach (var w in workspace.Windows)
-            dict[w.Handle] = w;
-        return dict;
+        if (dx == 0 && dy == 0) return false;
+        var direction = dx != 0
+            ? (dx > 0 ? Direction.Right : Direction.Left)
+            : (dy > 0 ? Direction.Down : Direction.Up);
+        Measure(workspace);
+        return workspace.Layout.Resize(hwnd, direction, step);
     }
 
-    /// <summary>
-    /// Sync the BSP tree incrementally with the workspace's current window list
-    /// (Hyprland "dwindle"): stale windows are removed, new ones split the focused leaf,
-    /// and existing split directions and ratios are preserved.
-    /// </summary>
-    public void SyncTree(Workspace workspace)
+    /// <summary>Where a window dragged to a screen point would land in this workspace.</summary>
+    public DropTarget? HitTest(Workspace workspace, int x, int y, IntPtr dragged)
     {
-        var tiled = CollectTileableHandles(workspace);
-        var tilingArea = ((Rect)GetMonitorArea(workspace.MonitorIndex)).Inset(_gapsOuter);
-        workspace.LayoutRoot = BspTree.Sync(
-            workspace.LayoutRoot, tiled, workspace.FocusedWindow?.Handle ?? IntPtr.Zero,
-            tilingArea, _gapsInner);
+        if (!workspace.TilingEnabled) return null;
+        Measure(workspace);
+        return workspace.Layout.HitTest(x, y, dragged);
     }
 
-    /// <summary>
-    /// Build a fresh, balanced (near-grid) BSP tree from the workspace's window list.
-    /// Startup only; normal operation uses <see cref="SyncTree"/>, which preserves the tree.
-    /// </summary>
-    public void RebuildTree(Workspace workspace)
-    {
-        workspace.LayoutRoot = BspTree.BuildBalanced(
-            CollectTileableHandles(workspace), GetMonitorArea(workspace.MonitorIndex));
-    }
+    public bool Drop(Workspace workspace, IntPtr dragged, DropTarget target)
+        => workspace.Layout.Drop(dragged, target.Window, target.Zone);
 
-    /// <summary>
-    /// Handles of windows that should currently occupy a tile.
-    /// IsMinimized is only ever promoted to true here: EVENT_SYSTEM_MINIMIZESTART fires before
-    /// the window is iconic, so resetting it from IsIconic() would race the minimize animation
-    /// and leave a blank tile. Only the MinimizeEnd hook clears it.
-    /// </summary>
-    private static List<IntPtr> CollectTileableHandles(Workspace workspace)
+    /// <summary>Record which window of a stack is in front (called on focus changes).</summary>
+    public void NoteFocus(Workspace workspace, IntPtr hwnd)
     {
-        var handles = new List<IntPtr>(workspace.Windows.Count);
-        foreach (var w in workspace.Windows)
-        {
-            if (NativeMethods.IsIconic(w.Handle))
-                w.IsMinimized = true;
-
-            if (!w.IsFloating && !w.IsFullscreen && !w.IsMinimized
-                && NativeMethods.IsWindow(w.Handle))
-                handles.Add(w.Handle);
-        }
-        return handles;
-    }
-
-    private NativeMethods.RECT GetMonitorArea(int monitorIndex)
-    {
-        var mon = _monitorManager.GetByIndex(monitorIndex);
-        return mon?.EffectiveWorkArea ?? new NativeMethods.RECT(0, 0, 1920, 1080);
+        var tile = workspace.Layout.FindTile(hwnd);
+        if (tile == null || tile.Active == hwnd) return;
+        workspace.Layout.Activate(hwnd);
+        LayoutChanged?.Invoke(workspace);
     }
 }

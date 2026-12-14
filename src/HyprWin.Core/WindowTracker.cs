@@ -95,6 +95,9 @@ public sealed class WindowTracker : IDisposable
     /// <summary>Fired when a managed window finishes being moved/resized by the user.</summary>
     public event Action<IntPtr>? WindowMoveSizeEnd;
 
+    /// <summary>Fired when the user starts dragging or resizing a managed window.</summary>
+    public event Action<IntPtr>? WindowMoveSizeStart;
+
     /// <summary>Fired when a window is restored from minimized state.</summary>
     public event Action<IntPtr>? WindowRestored;
 
@@ -238,7 +241,7 @@ public sealed class WindowTracker : IDisposable
             0, 0, NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
 
         _eventHookMoveSizeEnd = NativeMethods.SetWinEventHook(
-            NativeMethods.EVENT_SYSTEM_MOVESIZEEND, NativeMethods.EVENT_SYSTEM_MOVESIZEEND,
+            NativeMethods.EVENT_SYSTEM_MOVESIZESTART, NativeMethods.EVENT_SYSTEM_MOVESIZEEND,
             IntPtr.Zero, _moveSizeEndCallback,
             0, 0, NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
 
@@ -685,10 +688,22 @@ public sealed class WindowTracker : IDisposable
     {
         try
         {
+            bool managed;
             lock (_lock)
             {
-                if (_windows.TryGetValue(hwnd, out var w))
-                    w.RefreshBounds();
+                managed = _windows.TryGetValue(hwnd, out var w);
+                if (managed) w!.RefreshBounds();
+            }
+            if (!managed) return;
+
+            if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
+            {
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    try { WindowMoveSizeStart?.Invoke(hwnd); }
+                    catch (Exception ex) { Logger.Instance.Error("Error in WindowMoveSizeStart handler", ex); }
+                });
+                return;
             }
 
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>

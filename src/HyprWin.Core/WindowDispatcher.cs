@@ -53,6 +53,20 @@ public sealed class WindowDispatcher
             var fgHwnd = NativeMethods.GetForegroundWindow();
             Logger.Instance.Debug($"FocusInDirection({dx},{dy}) — foreground={fgHwnd}");
 
+            // Tiled windows: follow the tiling tree (walks stack tabs, then bordering tiles).
+            var fgWs = _workspaceManager.FindWorkspaceForWindow(fgHwnd);
+            if (fgWs != null && fgWs.Layout.Contains(fgHwnd))
+            {
+                var target = _tilingEngine.FocusTarget(fgWs, fgHwnd, ToDirection(dx, dy));
+                if (target != IntPtr.Zero)
+                {
+                    FocusWindow(target);
+                    return;
+                }
+            }
+
+            // Edge of the tree, or a floating window: nearest window by geometry,
+            // which also reaches floating windows and other monitors.
             var focusedRect = GetVisualRect(fgHwnd);
             if (focusedRect.Width <= 0) return;
 
@@ -72,6 +86,9 @@ public sealed class WindowDispatcher
                     if (w.IsMinimized) continue;
                     w.RefreshBounds();
                     if (w.Bounds.Left < -5000 || w.Bounds.Top < -5000) continue;
+                    // Background tabs of a stack are covered by the front one: skip them.
+                    var tile = ws.Layout.FindTile(w.Handle);
+                    if (tile != null && tile.Active != w.Handle) continue;
                     candidates.Add(w);
                 }
             }
@@ -135,12 +152,7 @@ public sealed class WindowDispatcher
                 return;
             }
 
-            NativeMethods.ForceForegroundWindow(best.Handle);
-            _workspaceManager.UpdateFocus(best.Handle);
-
-            // Warp cursor to center of newly focused window (Hyprland-style)
-            var bestRect = GetVisualRect(best.Handle);
-            NativeMethods.SetCursorPos(bestRect.CenterX, bestRect.CenterY);
+            FocusWindow(best.Handle);
 
             Logger.Instance.Debug($"Focus moved to: {best}");
         }
@@ -157,81 +169,57 @@ public sealed class WindowDispatcher
     public void MoveUp() => SwapInDirection(0, -1);
     public void MoveDown() => SwapInDirection(0, 1);
 
-    // ──────────────── Workspace Mirror/Flip ────────────────
+    // ──────────────── Tile operations ────────────────
+
+    /// <summary>Raised when the window marked for swapping changes (Zero = no mark).</summary>
+    public event Action<IntPtr>? SwapMarkChanged;
+
+    /// <summary>Raised after auto-tiling was switched on or off for a workspace.</summary>
+    public event Action<Workspace>? TilingToggled;
+
+    private IntPtr _swapMark;
 
     /// <summary>
-    /// Mirror all windows horizontally (left↔right) in the active workspace.
+    /// Flip the group holding the focused window between side by side and top to bottom
+    /// (COSMIC Super+O).
     /// </summary>
-    public void SwapHorizontal()
-    {
-        try
-        {
-            int monIdx = _workspaceManager.GetFocusedMonitorIndex();
-            var ws = _workspaceManager.GetActiveWorkspace(monIdx);
-            if (ws == null) return;
-
-            _tilingEngine.MirrorHorizontal(ws);
-            _tilingEngine.TileWorkspace(ws, animate: false);
-            Logger.Instance.Debug($"Mirrored workspace {ws.Id} horizontally");
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.Error("Error in SwapHorizontal", ex);
-        }
-    }
+    public void ToggleOrientation() =>
+        OnFocusedTile("ToggleOrientation", (ws, hwnd) => _tilingEngine.ToggleOrientation(ws, hwnd));
 
     /// <summary>
-    /// Rotate the active window's parent BSP split to Vertical (side-by-side, SUPER+X).
+    /// Turn the focused tile into a stack (tabbed group) or dissolve the stack it is in
+    /// (COSMIC Super+S). New windows opened while a stack is focused join it as tabs.
     /// </summary>
-    public void RotateSplitVertical()
-    {
-        try
-        {
-            var hwnd = NativeMethods.GetForegroundWindow();
-            if (hwnd == IntPtr.Zero) return;
-            int monIdx = _workspaceManager.GetFocusedMonitorIndex();
-            var ws = _workspaceManager.GetActiveWorkspace(monIdx);
-            if (ws == null) return;
-            if (_tilingEngine.RotateSplitToDirection(ws, hwnd, BspNode.SplitDirection.Vertical))
-            {
-                _tilingEngine.TileWorkspace(ws, animate: false);
-                Logger.Instance.Debug($"Rotated split to Vertical for window {hwnd}");
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.Error("Error in RotateSplitVertical", ex);
-        }
-    }
+    public void ToggleStack() =>
+        OnFocusedTile("ToggleStack", (ws, hwnd) => _tilingEngine.ToggleStack(ws, hwnd));
 
-    /// <summary>
-    /// Rotate the active window's parent BSP split to Horizontal (stacked, SUPER+Y).
-    /// </summary>
-    public void RotateSplitHorizontal()
+    private void OnFocusedTile(string name, Func<Workspace, IntPtr, bool> operation)
     {
         try
         {
             var hwnd = NativeMethods.GetForegroundWindow();
             if (hwnd == IntPtr.Zero) return;
-            int monIdx = _workspaceManager.GetFocusedMonitorIndex();
-            var ws = _workspaceManager.GetActiveWorkspace(monIdx);
-            if (ws == null) return;
-            if (_tilingEngine.RotateSplitToDirection(ws, hwnd, BspNode.SplitDirection.Horizontal))
+            var ws = _workspaceManager.FindWorkspaceForWindow(hwnd);
+            if (ws == null || !ws.Layout.Contains(hwnd)) return;
+
+            if (operation(ws, hwnd))
             {
                 _tilingEngine.TileWorkspace(ws, animate: false);
-                Logger.Instance.Debug($"Rotated split to Horizontal for window {hwnd}");
+                Logger.Instance.Debug($"{name} on window {hwnd}");
             }
         }
         catch (Exception ex)
         {
-            Logger.Instance.Error("Error in RotateSplitHorizontal", ex);
+            Logger.Instance.Error($"Error in {name}", ex);
         }
     }
 
     /// <summary>
-    /// Mirror all windows vertically (top↔bottom) in the active workspace.
+    /// Switch auto-tiling on or off for the active workspace (COSMIC Super+Y). When off,
+    /// windows stay where they are and are no longer moved; when switched back on, the
+    /// workspace's windows are tiled again.
     /// </summary>
-    public void SwapVertical()
+    public void ToggleTiling()
     {
         try
         {
@@ -239,14 +227,85 @@ public sealed class WindowDispatcher
             var ws = _workspaceManager.GetActiveWorkspace(monIdx);
             if (ws == null) return;
 
-            _tilingEngine.MirrorVertical(ws);
-            _tilingEngine.TileWorkspace(ws, animate: false);
-            Logger.Instance.Debug($"Mirrored workspace {ws.Id} vertically");
+            ws.TilingEnabled = !ws.TilingEnabled;
+            ClearSwapMark();
+            _tilingEngine.SyncTree(ws);
+            _tilingEngine.TileWorkspace(ws, animate: true);
+            Logger.Instance.Info($"Workspace {ws.Id} on monitor {monIdx}: tiling {(ws.TilingEnabled ? "on" : "off")}");
+            TilingToggled?.Invoke(ws);
         }
         catch (Exception ex)
         {
-            Logger.Instance.Error("Error in SwapVertical", ex);
+            Logger.Instance.Error("Error in ToggleTiling", ex);
         }
+    }
+
+    /// <summary>
+    /// Two-step swap (COSMIC Super+X): the first press marks the focused window, the second
+    /// press on another tiled window of the same workspace makes the two trade places.
+    /// Pressing it again on the marked window cancels.
+    /// </summary>
+    public void SwapWithMarked()
+    {
+        try
+        {
+            var hwnd = NativeMethods.GetForegroundWindow();
+            var ws = hwnd == IntPtr.Zero ? null : _workspaceManager.FindWorkspaceForWindow(hwnd);
+            if (ws == null || !ws.Layout.Contains(hwnd))
+            {
+                ClearSwapMark();
+                return;
+            }
+
+            if (_swapMark == IntPtr.Zero || !ws.Layout.Contains(_swapMark))
+            {
+                // Nothing marked yet (or the mark is on another workspace): mark this one.
+                _swapMark = hwnd;
+                SwapMarkChanged?.Invoke(hwnd);
+                return;
+            }
+
+            var marked = _swapMark;
+            ClearSwapMark();
+            if (marked == hwnd) return;
+
+            if (_tilingEngine.SwapWindows(ws, marked, hwnd))
+            {
+                _tilingEngine.TileWorkspace(ws, animate: true);
+                NativeMethods.ForceForegroundWindow(hwnd);
+                Logger.Instance.Debug($"Swapped {marked} with {hwnd}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Instance.Error("Error in SwapWithMarked", ex);
+        }
+    }
+
+    /// <summary>Forget the swap mark if it is on this window (called when a window closes).</summary>
+    public void ForgetSwapMark(IntPtr hwnd)
+    {
+        if (_swapMark == hwnd) ClearSwapMark();
+    }
+
+    private void ClearSwapMark()
+    {
+        if (_swapMark == IntPtr.Zero) return;
+        _swapMark = IntPtr.Zero;
+        SwapMarkChanged?.Invoke(IntPtr.Zero);
+    }
+
+    private static Direction ToDirection(int dx, int dy) =>
+        dx < 0 ? Direction.Left : dx > 0 ? Direction.Right : dy < 0 ? Direction.Up : Direction.Down;
+
+    /// <summary>Focus a window and bring the pointer along.</summary>
+    private void FocusWindow(IntPtr hwnd)
+    {
+        NativeMethods.ForceForegroundWindow(hwnd);
+        _workspaceManager.UpdateFocus(hwnd);
+        var rect = GetVisualRect(hwnd);
+        if (rect.Width > 0)
+            NativeMethods.SetCursorPos(rect.CenterX, rect.CenterY);
     }
 
     // ──────────────── Window Resizing ────────────────
@@ -257,7 +316,7 @@ public sealed class WindowDispatcher
     public void ResizeDown() => ResizeInDirection(0, 1);
 
     /// <summary>
-    /// Resize the focused window by adjusting the nearest BSP split ratio in the given direction.
+    /// Resize the focused window by adjusting the nearest tile border in the given direction.
     /// All sibling windows in the workspace retile immediately (Hyprland-style, no animation).
     /// </summary>
     private void ResizeInDirection(int dx, int dy)
@@ -287,9 +346,9 @@ public sealed class WindowDispatcher
     }
 
     /// <summary>
-    /// Move the focused window in the given direction — Hyprland-style:
-    /// · Within workspace: swap with the nearest tiling neighbour (BSP handle swap + retile).
-    /// · At workspace edge: move the window to the adjacent monitor's active workspace.
+    /// Move the focused window in the given direction, COSMIC-style:
+    /// · Within the workspace: through the tiling tree (see LayoutTree.Move).
+    /// · At the edge of the tree: to the adjacent monitor's active workspace.
     /// All retiling is done without animation so that positions are settled before focus moves.
     /// </summary>
     private void SwapInDirection(int dx, int dy)
@@ -304,65 +363,14 @@ public sealed class WindowDispatcher
             var ws    = _workspaceManager.GetActiveWorkspace(monIdx);
             if (ws == null) return;
 
-            // ── 1. Look for a swap candidate on the same workspace ──────────────
-            ManagedWindow? best   = null;
-            double         bestScore = double.MaxValue;
-
-            var localCandidates = ws.Windows
-                .Where(w =>
-                {
-                    if (w.Handle == fgHwnd || w.IsFloating) return false;
-                    w.IsMinimized = NativeMethods.IsIconic(w.Handle); // live refresh
-                    return !w.IsMinimized;
-                })
-                .ToList();
-
-            foreach (var candidate in localCandidates)
+            // ── 1. Move through the tiling tree: trade places with a neighbour, join a
+            //       stack or group, or step out of the current group ──────────────
+            if (_tilingEngine.MoveWindow(ws, fgHwnd, ToDirection(dx, dy)))
             {
-                var cb = GetVisualRect(candidate.Handle);
-                if (cb.Left < -5000 || cb.Top < -5000) continue;
-                if (cb.Width <= 0 || cb.Height <= 0) continue;
-
-                // Edge-based direction check (same as FocusInDirection)
-                bool inDirection;
-                int  primaryGap;
-                int  perpendicular;
-
-                if (dx != 0)
-                {
-                    int fEdge = dx > 0 ? currentRect.Right : currentRect.Left;
-                    int cEdge = dx > 0 ? cb.Left            : cb.Right;
-                    int rel   = (cEdge - fEdge) * dx;
-                    inDirection  = rel > -8;
-                    primaryGap   = Math.Max(0, rel);
-                    perpendicular = Math.Abs(cb.CenterY - currentRect.CenterY);
-                }
-                else
-                {
-                    int fEdge = dy > 0 ? currentRect.Bottom : currentRect.Top;
-                    int cEdge = dy > 0 ? cb.Top              : cb.Bottom;
-                    int rel   = (cEdge - fEdge) * dy;
-                    inDirection  = rel > -8;
-                    primaryGap   = Math.Max(0, rel);
-                    perpendicular = Math.Abs(cb.CenterX - currentRect.CenterX);
-                }
-
-                if (!inDirection) continue;
-
-                double score = primaryGap + perpendicular * 1.5;
-                if (score < bestScore) { bestScore = score; best = candidate; }
-            }
-
-            if (best != null)
-            {
-                // Swap the two window handles in the BSP tree and retile immediately.
-                // animate:false ensures both windows snap to their new positions
-                // before any follow-up key-press is processed.
-                _tilingEngine.SwapWindows(ws, fgHwnd, best.Handle);
+                // animate:false so positions are settled before the next key press.
                 _tilingEngine.TileWorkspace(ws, animate: false);
-                // Keep focus on the moved window (which now occupies the neighbour's old slot)
                 NativeMethods.ForceForegroundWindow(fgHwnd);
-                Logger.Instance.Debug($"Swapped window with: {best}");
+                Logger.Instance.Debug($"Moved window {fgHwnd} within workspace {ws.Id}");
                 return;
             }
 
@@ -401,7 +409,7 @@ public sealed class WindowDispatcher
 
     /// <summary>
     /// Close the currently focused window.
-    /// Proactively removes the window from the BSP tree so tiling is immediately
+    /// Proactively removes the window from the tiling tree so tiling is immediately
     /// clean, then sends WM_CLOSE. If the window survives (save dialog, etc.),
     /// the foreground hook's late-discovery code will re-add it automatically.
     /// Only force-kills if the window is truly hung (IsHungAppWindow).
@@ -419,7 +427,7 @@ public sealed class WindowDispatcher
             NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
             bool allowForceKill = ShouldAllowForceKillFallback(hwnd, pid);
 
-            // Proactive removal: take the window out of the BSP tree and workspace
+            // Proactive removal: take the window out of the tiling tree and workspace
             // BEFORE sending WM_CLOSE. This eliminates "ghost node" bugs where the
             // closing window's leaf persists in the tree during the close animation
             // or while a save dialog is shown.
@@ -496,7 +504,7 @@ public sealed class WindowDispatcher
 
             if (window.IsFloating)
             {
-                // Remove from BSP tree, restore saved bounds
+                // Remove from tiling tree, restore saved bounds
                 _tilingEngine.RemoveWindow(ws, hwnd);
 
                 if (window.SavedBounds.HasValue)
@@ -522,7 +530,7 @@ public sealed class WindowDispatcher
             }
             else
             {
-                // Save current bounds, add back to BSP tree
+                // Save current bounds, add back to tiling tree
                 NativeMethods.GetWindowRect(hwnd, out var rect);
                 window.SavedBounds = rect;
                 _tilingEngine.AddWindow(ws, hwnd);
@@ -605,7 +613,7 @@ public sealed class WindowDispatcher
                 }
                 else
                 {
-                    // Return to tiled mode and reinsert into the BSP tree.
+                    // Return to tiled mode and reinsert into the tiling tree.
                     window.IsFloating = false;
                     _tilingEngine.SyncTree(ws);
                     _tilingEngine.AddWindow(ws, hwnd);
@@ -629,6 +637,7 @@ public sealed class WindowDispatcher
     /// </summary>
     public void SwitchToWorkspace(int workspaceIndex)
     {
+        ClearSwapMark();
         if (_workspaceMode.Equals("monitor_bound", StringComparison.OrdinalIgnoreCase))
         {
             // Workspace N = Monitor N: focus a window on that monitor
@@ -695,19 +704,6 @@ public sealed class WindowDispatcher
         var hwnd = NativeMethods.GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return;
         _workspaceManager.MoveWindowToSpecialWorkspace(hwnd);
-    }
-
-    /// <summary>
-    /// Toggle between "dwindle" (BSP) and "master" (Master/Stack) layout on the active workspace.
-    /// </summary>
-    public void ToggleLayout()
-    {
-        int monIdx = _workspaceManager.GetFocusedMonitorIndex();
-        var ws = _workspaceManager.GetActiveWorkspace(monIdx);
-        if (ws != null)
-        {
-            _tilingEngine.ToggleLayout(ws);
-        }
     }
 
     /// <summary>

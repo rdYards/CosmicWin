@@ -43,11 +43,10 @@ public static class KeybindRegistrar
         hook.RegisterKeybind(kb.RestoreMinimized, d.RestoreMinimizedOnActiveWorkspace);
 
         // Layout
-        hook.RegisterKeybind(kb.SwapHorizontal, d.SwapHorizontal);
-        hook.RegisterKeybind(kb.SwapVertical, d.SwapVertical);
-        hook.RegisterKeybind(kb.RotateSplitVertical, d.RotateSplitVertical);
-        hook.RegisterKeybind(kb.RotateSplitHorizontal, d.RotateSplitHorizontal);
-        hook.RegisterKeybind(kb.ToggleLayout, d.ToggleLayout);
+        hook.RegisterKeybind(kb.ToggleTiling, d.ToggleTiling);
+        hook.RegisterKeybind(kb.ToggleOrientation, d.ToggleOrientation);
+        hook.RegisterKeybind(kb.ToggleStack, d.ToggleStack);
+        hook.RegisterKeybind(kb.SwapWindow, d.SwapWithMarked);
 
         // Workspaces
         hook.RegisterKeybind(kb.Workspace1, () => d.SwitchToWorkspace(0));

@@ -62,16 +62,15 @@ public sealed class KeybindsConfig
     public string ResizeRight { get; init; } = "SUPER+CTRL+RIGHT";
     public string ResizeUp { get; init; } = "SUPER+CTRL+UP";
     public string ResizeDown { get; init; } = "SUPER+CTRL+DOWN";
-    public string SwapHorizontal { get; init; } = "SUPER+SHIFT+X";
-    public string SwapVertical { get; init; } = "SUPER+SHIFT+Y";
-    public string RotateSplitVertical { get; init; } = "SUPER+Y";
-    public string RotateSplitHorizontal { get; init; } = "SUPER+X";
+    public string ToggleTiling { get; init; } = "SUPER+Y";
+    public string ToggleOrientation { get; init; } = "SUPER+O";
+    public string ToggleStack { get; init; } = "SUPER+S";
+    public string SwapWindow { get; init; } = "SUPER+X";
     public string MinimizeAll { get; init; } = "SUPER+D";
     public string MinimizeWindow { get; init; } = "SUPER+M";
     public string RestoreMinimized { get; init; } = "SUPER+SHIFT+M";
-    public string ToggleSpecialWorkspace { get; init; } = "SUPER+S";
+    public string ToggleSpecialWorkspace { get; init; } = "SUPER+GRAVE";
     public string MoveToSpecialWorkspace { get; init; } = "SUPER+ALT+S";
-    public string ToggleLayout { get; init; } = "SUPER+SPACE";
 }
 
 public sealed class WindowsKeysToSuppressConfig
@@ -102,7 +101,7 @@ public sealed class LayoutConfig
     public int GapsOuter { get; init; } = 0;
     public int BorderSize { get; init; } = 2;
     public int Rounding { get; init; } = 8;
-    public double MasterRatio { get; init; } = 0.55;
+    public int StackTabHeight { get; init; } = 28;
 }
 
 public sealed class ThemeConfig

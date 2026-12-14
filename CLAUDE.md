@@ -9,7 +9,9 @@ still named HyprWin until the rename pass. Roadmap is in README.md.
 - `src/HyprWin.Layout` — pure tiling tree and geometry (`net11.0`, no Win32). All layout
   logic goes here, test-first. Builds and tests on Linux/WSL.
 - `src/HyprWin.Core` — Win32 side: hooks, window tracking, workspaces, config (`net11.0-windows`).
-  `TilingEngine` is a thin adapter over `HyprWin.Layout.BspTree`.
+  `TilingEngine` is a thin adapter over `HyprWin.Layout.LayoutTree` (one per `Workspace`);
+  `DragTileController`, `StackTabRenderer` and `DropPreviewOverlay` are the drag-to-tile and
+  stack UI on top of it.
 - `src/HyprWin.App` — WPF tray app: `App.xaml.cs` is the composition root; `KeybindRegistrar`,
   `IpcCommandHandler`, `App.Tray.cs`, `App.WindowRules.cs` hold the rest. No windows of its own.
 - `tests/HyprWin.Layout.Tests` — xUnit; example, snapshot (ASCII) and randomized invariant tests.
