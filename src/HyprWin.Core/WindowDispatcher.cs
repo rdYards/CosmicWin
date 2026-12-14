@@ -880,42 +880,6 @@ public sealed class WindowDispatcher
         }
     }
 
-    public void LaunchExplorer()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                UseShellExecute = true,
-            });
-            Logger.Instance.Debug("Launched Windows Explorer");
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.Error("Failed to launch explorer", ex);
-        }
-    }
-
-    public void TakeScreenshot()
-    {
-        try
-        {
-            // Launch the Windows Snipping Tool overlay (SUPER+SHIFT+S equivalent).
-            // ms-screenclip: opens the full snip UI without needing keyboard input.
-            Process.Start(new ProcessStartInfo
-            {
-                FileName        = "ms-screenclip:",
-                UseShellExecute = true,
-            });
-            Logger.Instance.Debug("Launched screenshot tool");
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.Error("Failed to launch screenshot tool", ex);
-        }
-    }
-
     public void LaunchTerminal()
     {
         try
@@ -930,27 +894,6 @@ public sealed class WindowDispatcher
         catch (Exception ex)
         {
             Logger.Instance.Error($"Failed to launch terminal '{_terminalCommand}'", ex);
-        }
-    }
-
-    /// <summary>
-    /// Launch Windows Task Manager. Registered as an explicit keybind because
-    /// the low-level keyboard hook can interfere with the native Ctrl+Shift+Esc shortcut.
-    /// </summary>
-    public void LaunchTaskManager()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "taskmgr.exe",
-                UseShellExecute = true,
-            });
-            Logger.Instance.Debug("Launched Task Manager");
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.Error("Failed to launch Task Manager", ex);
         }
     }
 

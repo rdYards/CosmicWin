@@ -72,9 +72,17 @@ public sealed class MouseHook : IDisposable
         }
     }
 
+    /// <summary>A Super+mouse action started: releasing Win must not open the Start menu.</summary>
+    private static bool NoteSuper()
+    {
+        KeyboardHook.NoteSuperUsed();
+        return true;
+    }
+
     private static bool IsSuperDown()
     {
-        return (NativeMethods.GetAsyncKeyState(NativeMethods.VK_LWIN) & 0x8000) != 0 ||
+        return KeyboardHook.IsSuperHeld ||
+               (NativeMethods.GetAsyncKeyState(NativeMethods.VK_LWIN) & 0x8000) != 0 ||
                (NativeMethods.GetAsyncKeyState(NativeMethods.VK_RWIN) & 0x8000) != 0;
     }
 
@@ -94,12 +102,12 @@ public sealed class MouseHook : IDisposable
             switch (msg)
             {
                 case NativeMethods.WM_LBUTTONDOWN:
-                    if (IsSuperDown() && StartDrag(mouseInfo.pt))
+                    if (IsSuperDown() && StartDrag(mouseInfo.pt) && NoteSuper())
                         return (IntPtr)1; // swallow click
                     break;
 
                 case NativeMethods.WM_RBUTTONDOWN:
-                    if (IsSuperDown() && StartResize(mouseInfo.pt))
+                    if (IsSuperDown() && StartResize(mouseInfo.pt) && NoteSuper())
                         return (IntPtr)1; // swallow click
                     break;
 

@@ -61,6 +61,45 @@ public class DefaultConfigTests
     }
 }
 
+public class SlimConfigTests
+{
+    [Theory]
+    [InlineData("[top_bar")]
+    [InlineData("[gaming]")]
+    [InlineData("[touchpad]")]
+    [InlineData("windows_keys_to_passthrough")]
+    [InlineData("launch_explorer")]
+    public void Default_config_has_no_removed_sections(string removed)
+        => Assert.DoesNotContain(removed, DefaultConfig.Content);
+
+    [Fact]
+    public void No_windows_shortcut_is_blocked_by_default()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hyprwin-test-{Guid.NewGuid():N}.toml");
+        try
+        {
+            File.WriteAllText(path, DefaultConfig.Content);
+            using var manager = new ConfigManager(path);
+            Assert.Empty(manager.Load().WindowsKeysToSuppress.Keys);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Default_keybinds_do_not_collide_with_each_other()
+    {
+        var kb = new KeybindsConfig();
+        var parsed = kb.GetType().GetProperties()
+            .Where(p => p.PropertyType == typeof(string))
+            .Select(p => (p.Name, Bind: KeybindParser.Parse((string)p.GetValue(kb)!)))
+            .GroupBy(x => x.Bind)
+            .Where(g => g.Count() > 1)
+            .Select(g => string.Join(" = ", g.Select(x => x.Name)))
+            .ToList();
+        Assert.True(parsed.Count == 0, "Duplicate default keybinds: " + string.Join("; ", parsed));
+    }
+}
+
 public class IpcServerTests
 {
     [Theory]

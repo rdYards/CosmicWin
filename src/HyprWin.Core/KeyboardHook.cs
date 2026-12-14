@@ -31,8 +31,31 @@ public sealed class KeyboardHook : IDisposable
     // Set of (Modifiers, VKey) combos to suppress (from [windows_keys_to_suppress])
     private readonly HashSet<(KeybindParser.Modifiers, int)> _suppressedCombos = new();
 
-    // Set of (Modifiers, VKey) combos to passthrough (re-inject for Win+R, etc.)
-    private readonly HashSet<(KeybindParser.Modifiers, int)> _passthroughCombos = new();
+    // True once anything was done while Win was held (a key chord or a Super+mouse drag).
+    // A Win press and release with nothing in between is a "tap" and opens the Start menu.
+    private bool _winChordUsed;
+    private static volatile KeyboardHook? _current;
+
+    /// <summary>
+    /// When false the hook lets every key through untouched (tray menu "Pause tiling").
+    /// </summary>
+    public volatile bool Enabled = true;
+
+    /// <summary>
+    /// True while the Win key is physically held. The hook holds the real key-down back
+    /// from Windows, so this is the reliable source for other hooks (mouse).
+    /// </summary>
+    public static bool IsSuperHeld => _current is { Enabled: true, _winDown: true };
+
+    /// <summary>
+    /// Tell the hook that the Win key was used as a modifier for something outside the
+    /// keyboard (a Super+mouse drag), so releasing it must not open the Start menu.
+    /// </summary>
+    public static void NoteSuperUsed()
+    {
+        var hook = _current;
+        if (hook != null) hook._winChordUsed = true;
+    }
 
     // Key-repeat guard: tracks which (Mods, VKey) combos are currently physically held down.
     // A keybind fires only once per press (on key-down) and re-arms only after key-up.
@@ -50,6 +73,7 @@ public sealed class KeyboardHook : IDisposable
     public KeyboardHook()
     {
         _hookProc = HookCallback; // prevent delegate GC
+        _current = this;
     }
 
     /// <summary>
@@ -127,24 +151,6 @@ public sealed class KeyboardHook : IDisposable
     }
 
     /// <summary>
-    /// Register a key combo to be passed through to the system (e.g., Win+R for Run).
-    /// Since we suppress the Win key, passthrough combos are re-injected via keybd_event.
-    /// </summary>
-    public void RegisterPassthrough(string comboStr)
-    {
-        var normalized = comboStr.Replace("WIN", "SUPER", StringComparison.OrdinalIgnoreCase);
-        var kb = KeybindParser.TryParse(normalized);
-        if (kb is null)
-        {
-            Logger.Instance.Warn($"Failed to parse passthrough key: '{comboStr}'");
-            return;
-        }
-
-        _passthroughCombos.Add((kb.Value.Mods, kb.Value.VirtualKey));
-        Logger.Instance.Debug($"Registered passthrough: {comboStr}");
-    }
-
-    /// <summary>
     /// Register a keybind that fires repeatedly while held (for resize/scroll actions).
     /// The action fires immediately on first press, then again every ~<see cref="RepeatIntervalMs"/> ms
     /// as long as the key is held. Uses OS key-repeat events for timing (no background timer needed).
@@ -171,13 +177,12 @@ public sealed class KeyboardHook : IDisposable
     }
 
     /// <summary>
-    /// Clear all registered keybinds, suppressions, and passthroughs (for config reload).
+    /// Clear all registered keybinds and suppressions (for config reload).
     /// </summary>
     public void ClearRegistrations()
     {
         _keybindActions.Clear();
         _suppressedCombos.Clear();
-        _passthroughCombos.Clear();
         _heldCombos.Clear();
         _repeatableKeys.Clear();
         _lastRepeatTick.Clear();
@@ -185,7 +190,7 @@ public sealed class KeyboardHook : IDisposable
     }
 
     /// <summary>
-    /// Register all keybinds, suppressions, and passthroughs from config.
+    /// Register suppressed combos from config.
     /// </summary>
     public void RegisterFromConfig(HyprWinConfig config)
     {
@@ -193,16 +198,11 @@ public sealed class KeyboardHook : IDisposable
         foreach (var key in config.WindowsKeysToSuppress.Keys)
             RegisterSuppression(key);
 
-        // Passthroughs
-        foreach (var key in config.WindowsKeysToPassthrough.Keys)
-            RegisterPassthrough(key);
-
-        Logger.Instance.Debug("Win key Start menu suppression enabled");
     }
 
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        if (nCode >= 0)
+        if (nCode >= 0 && Enabled)
         {
             try
             {
@@ -223,14 +223,17 @@ public sealed class KeyboardHook : IDisposable
                     _lastWinEventTick = Environment.TickCount64;
                     if (isKeyDown)
                     {
+                        if (!_winDown) _winChordUsed = false; // fresh press (ignore auto-repeat)
                         _winDown = true;
-                        return (IntPtr)1; // Suppress Win key to prevent Start menu
+                        return (IntPtr)1; // Hold the Win key back until we know how it is used
                     }
                     else if (isKeyUp)
                     {
+                        bool wasTap = _winDown && !_winChordUsed;
                         _winDown = false;
                         _heldCombos.Clear(); // All Super+X combos are now invalid
-                        return (IntPtr)1; // Suppress Win key up
+                        if (wasTap) InjectWinTap(vk); // plain tap: let Windows open the Start menu
+                        return (IntPtr)1;
                     }
                 }
 
@@ -260,9 +263,9 @@ public sealed class KeyboardHook : IDisposable
 
                     var currentMods = GetCurrentModifiers();
                     var comboKey = (currentMods, vk);
+                    if (_winDown) _winChordUsed = true;
 
                     // 1. Check registered keybinds FIRST — explicit user binds always win
-                    // (passthrough is only the fallback for unbound combos)
                     if (_keybindActions.TryGetValue(comboKey, out var action))
                     {
                         if (_repeatableKeys.Contains(comboKey))
@@ -297,24 +300,26 @@ public sealed class KeyboardHook : IDisposable
                         return (IntPtr)1; // Always suppress (even on repeat)
                     }
 
-                    // 2. Check passthrough combos — re-inject so the system handles them
-                    if (_passthroughCombos.Contains(comboKey))
-                    {
-                        InjectWinCombo(vk, currentMods);
-                        return (IntPtr)1; // Suppress the original (injected copy will pass through)
-                    }
-
-                    // 3. Check suppressed combos
+                    // 2. Combos the user wants blocked outright
                     if (_suppressedCombos.Contains(comboKey))
                     {
-                        return (IntPtr)1; // Suppress
+                        return (IntPtr)1;
                     }
 
-                    // 4. When SUPER is held, swallow every key that didn't match any of the above.
-                    //    This prevents unintended input leaking to the focused application
-                    //    (e.g. arrow keys moving the cursor in an editor while SUPER is held).
+                    // 3. Any other Win+key combo belongs to Windows (Win+E, Win+R, Win+V,
+                    //    Win+Shift+S, ...). The real Win key-down was held back above, so
+                    //    replay the whole combo as injected input, once per physical press.
                     if (_winDown)
                     {
+                        if (_heldCombos.Add(comboKey))
+                        {
+                            // Win+L is handled by Windows itself and ignores injected input,
+                            // so lock directly to be certain it always works.
+                            if (vk == 'L' && currentMods == KeybindParser.Modifiers.Super)
+                                NativeMethods.LockWorkStation();
+                            else
+                                InjectWinCombo(vk, currentMods);
+                        }
                         return (IntPtr)1;
                     }
                 }
@@ -339,6 +344,13 @@ public sealed class KeyboardHook : IDisposable
         }
 
         return NativeMethods.CallNextHookEx(_hookId, nCode, wParam, lParam);
+    }
+
+    /// <summary>Replay a lone Win key press and release so Windows opens the Start menu.</summary>
+    private static void InjectWinTap(int winVk)
+    {
+        NativeMethods.keybd_event((byte)winVk, 0, NativeMethods.KEYEVENTF_EXTENDEDKEY, UIntPtr.Zero);
+        NativeMethods.keybd_event((byte)winVk, 0, NativeMethods.KEYEVENTF_EXTENDEDKEY | NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
     }
 
     /// <summary>

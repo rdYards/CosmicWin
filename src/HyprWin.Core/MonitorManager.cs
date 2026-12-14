@@ -18,14 +18,14 @@ public record MonitorInfo
     public double ScaleFactor => DpiX / 96.0;
 
     /// <summary>
-    /// Effective work area after subtracting the HyprWin top bar.
+    /// Area windows are tiled into: the monitor minus the taskbar and other app bars.
     /// </summary>
     public NativeMethods.RECT EffectiveWorkArea { get; init; }
 }
 
 /// <summary>
 /// Enumerates and manages physical monitors. Provides per-monitor info and
-/// calculates effective work areas after accounting for the custom top bar.
+/// the work area windows are tiled into.
 /// </summary>
 public sealed class MonitorManager
 {
@@ -49,7 +49,7 @@ public sealed class MonitorManager
     /// <summary>
     /// Enumerate all connected monitors and build the monitor list.
     /// </summary>
-    public void Enumerate(int topBarHeight = 30, string topBarPosition = "top")
+    public void Enumerate()
     {
         var newList = new List<MonitorInfo>();
         int index = 0;
@@ -69,28 +69,9 @@ public sealed class MonitorManager
                     }
                     catch { /* fallback to 96 */ }
 
-                    // Calculate effective work area.
-                    // Use rcMonitor (full physical bounds) — NOT rcWork — because
-                    // HyprWin hides the native taskbar, so the system work-area
-                    // reservation is irrelevant and we must reclaim that space.
-                    // Only subtract the HyprWin top bar height.
-                    var effectiveWork = mi.rcMonitor;
-                    if (topBarPosition.Equals("top", StringComparison.OrdinalIgnoreCase))
-                    {
-                        effectiveWork = new NativeMethods.RECT(
-                            mi.rcMonitor.Left,
-                            mi.rcMonitor.Top + topBarHeight,
-                            mi.rcMonitor.Right,
-                            mi.rcMonitor.Bottom);
-                    }
-                    else // bottom
-                    {
-                        effectiveWork = new NativeMethods.RECT(
-                            mi.rcMonitor.Left,
-                            mi.rcMonitor.Top,
-                            mi.rcMonitor.Right,
-                            mi.rcMonitor.Bottom - topBarHeight);
-                    }
+                    // Tile inside the system work area: the Windows taskbar (and any other
+                    // app bar) keeps its space.
+                    var effectiveWork = mi.rcWork;
 
                     newList.Add(new MonitorInfo
                     {
@@ -129,10 +110,10 @@ public sealed class MonitorManager
     /// Called by the WPF message pump when WM_DISPLAYCHANGE is received.
     /// Re-enumerates monitors and notifies subscribers.
     /// </summary>
-    public void OnDisplayChange(int topBarHeight = 30, string topBarPosition = "top")
+    public void OnDisplayChange()
     {
-        Logger.Instance.Info("WM_DISPLAYCHANGE received — re-enumerating monitors");
-        Enumerate(topBarHeight, topBarPosition);
+        Logger.Instance.Info("Display or work area changed, re-enumerating monitors");
+        Enumerate();
         MonitorChanged?.Invoke();
     }
 

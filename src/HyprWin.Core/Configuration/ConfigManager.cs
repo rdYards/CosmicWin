@@ -171,14 +171,10 @@ public sealed class ConfigManager : IDisposable
             General = ParseGeneral(table),
             Keybinds = ParseKeybinds(table),
             WindowsKeysToSuppress = ParseSuppressedKeys(table),
-            WindowsKeysToPassthrough = ParsePassthroughKeys(table),
             Animations = ParseAnimations(table),
             Layout = ParseLayout(table),
             Theme = ParseTheme(table),
-            TopBar = ParseTopBar(table),
             Exclude = ParseExclude(table),
-            Gaming = ParseGaming(table),
-            Touchpad = ParseTouchpad(table),
             Launch = ParseLaunchEntries(table),
             WindowRules = ParseWindowRules(table),
             Beziers = ParseBeziers(table),
@@ -226,15 +222,10 @@ public sealed class ConfigManager : IDisposable
             MoveToWs2 = GetString(t, "move_to_ws_2", "SUPER+SHIFT+2"),
             MoveToWs3 = GetString(t, "move_to_ws_3", "SUPER+SHIFT+3"),
             LaunchTerminal = GetString(t, "launch_terminal", "SUPER+RETURN"),
-            LaunchExplorer = GetString(t, "launch_explorer", "SUPER+E"),
-            Screenshot = GetString(t, "screenshot", "SUPER+SHIFT+S"),
             ResizeLeft = GetString(t, "resize_left", "SUPER+CTRL+LEFT"),
             ResizeRight = GetString(t, "resize_right", "SUPER+CTRL+RIGHT"),
             ResizeUp = GetString(t, "resize_up", "SUPER+CTRL+UP"),
             ResizeDown = GetString(t, "resize_down", "SUPER+CTRL+DOWN"),
-            LaunchTaskmgr = GetString(t, "launch_taskmgr", "CTRL+SHIFT+ESCAPE"),
-            LaunchSettings = GetString(t, "launch_settings", "SUPER+I"),
-            LaunchColorPicker = GetString(t, "launch_color_picker", "SUPER+SHIFT+C"),
             SwapHorizontal = GetString(t, "swap_horizontal", "SUPER+SHIFT+X"),
             SwapVertical = GetString(t, "swap_vertical", "SUPER+SHIFT+Y"),
             RotateSplitVertical = GetString(t, "rotate_split_vertical", "SUPER+X"),
@@ -243,7 +234,7 @@ public sealed class ConfigManager : IDisposable
             MinimizeWindow = GetString(t, "minimize_window", "SUPER+M"),
             RestoreMinimized = GetString(t, "restore_minimized", "SUPER+SHIFT+M"),
             ToggleSpecialWorkspace = GetString(t, "toggle_special_workspace", "SUPER+S"),
-            MoveToSpecialWorkspace = GetString(t, "move_to_special_workspace", "SUPER+SHIFT+S"),
+            MoveToSpecialWorkspace = GetString(t, "move_to_special_workspace", "SUPER+ALT+S"),
             ToggleLayout = GetString(t, "toggle_layout", "SUPER+SPACE"),
         };
     }
@@ -266,26 +257,6 @@ public sealed class ConfigManager : IDisposable
         }
 
         return new WindowsKeysToSuppressConfig();
-    }
-
-    private static WindowsKeysToPassthroughConfig ParsePassthroughKeys(TomlTable table)
-    {
-        if (!table.TryGetValue("windows_keys_to_passthrough", out var obj) || obj is not TomlTable t)
-            return new WindowsKeysToPassthroughConfig();
-
-        if (t.TryGetValue("keys", out var keysObj) && keysObj is TomlArray arr)
-        {
-            var keys = new List<string>();
-            foreach (var item in arr)
-            {
-                if (item is string s)
-                    keys.Add(s);
-            }
-            if (keys.Count > 0)
-                return new WindowsKeysToPassthroughConfig { Keys = keys };
-        }
-
-        return new WindowsKeysToPassthroughConfig();
     }
 
     private static AnimationsConfig ParseAnimations(TomlTable table)
@@ -338,7 +309,6 @@ public sealed class ConfigManager : IDisposable
 
         return new ThemeConfig
         {
-            ThemePreset = GetString(t, "theme_preset", "Catppuccin Mocha"),
             BorderActive = GetString(t, "border_active", "#cba6f7"),
             BorderActiveGradient = gradient,
             BorderAngle = GetDouble(t, "border_angle", 45.0),
@@ -347,80 +317,6 @@ public sealed class ConfigManager : IDisposable
             InactiveOpacity = GetDouble(t, "inactive_opacity", 1.0),
             RoundCorners = GetBool(t, "round_corners", true),
             Background = GetString(t, "background", "#1e1e2e"),
-            TopBarBg = GetString(t, "top_bar_bg", "#181825"),
-            TopBarFg = GetString(t, "top_bar_fg", "#cdd6f4"),
-            TopBarAccent = GetString(t, "top_bar_accent", "#89b4fa"),
-            IconTheme = GetString(t, "icon_theme", "Emoji"),
-        };
-    }
-
-    private static TopBarConfig ParseTopBar(TomlTable table)
-    {
-        if (!table.TryGetValue("top_bar", out var obj) || obj is not TomlTable t)
-            return new TopBarConfig();
-
-        return new TopBarConfig
-        {
-            Enabled = GetBool(t, "enabled", true),
-            Height = GetInt(t, "height", 30),
-            Position = GetString(t, "position", "top"),
-            Font = GetString(t, "font", "JetBrainsMono Nerd Font"),
-            FontSize = GetInt(t, "font_size", 12),
-            ModulesLeft = ParseModules(t, "modules_left"),
-            ModulesCenter = ParseModules(t, "modules_center"),
-            ModulesRight = ParseModules(t, "modules_right"),
-            Clock = ParseClock(t),
-            Workspaces = ParseWorkspacesWidget(t),
-        };
-    }
-
-    private static TopBarModulesConfig ParseModules(TomlTable parent, string key)
-    {
-        if (!parent.TryGetValue(key, out var obj) || obj is not TomlTable t)
-        {
-            return key switch
-            {
-                "modules_left" => new TopBarModulesConfig { Modules = new() { "workspaces" } },
-                "modules_center" => new TopBarModulesConfig { Modules = new() { "clock" } },
-                "modules_right" => new TopBarModulesConfig { Modules = new() { "tray", "cpu", "memory", "volume" } },
-                _ => new TopBarModulesConfig()
-            };
-        }
-
-        if (t.TryGetValue("modules", out var modsObj) && modsObj is TomlArray arr)
-        {
-            return new TopBarModulesConfig
-            {
-                Modules = arr.OfType<string>().ToList()
-            };
-        }
-
-        return new TopBarModulesConfig();
-    }
-
-    private static ClockConfig ParseClock(TomlTable parent)
-    {
-        if (!parent.TryGetValue("clock", out var obj) || obj is not TomlTable t)
-            return new ClockConfig();
-
-        return new ClockConfig
-        {
-            Format = GetString(t, "format", "HH:mm:ss"),
-            ShowDate = GetBool(t, "show_date", true),
-            DateFormat = GetString(t, "date_format", "ddd dd.MM.yyyy"),
-        };
-    }
-
-    private static WorkspacesWidgetConfig ParseWorkspacesWidget(TomlTable parent)
-    {
-        if (!parent.TryGetValue("workspaces", out var obj) || obj is not TomlTable t)
-            return new WorkspacesWidgetConfig();
-
-        return new WorkspacesWidgetConfig
-        {
-            ShowCount = GetInt(t, "show_count", 3),
-            ActiveIndicator = GetString(t, "active_indicator", "●"),
-            InactiveIndicator = GetString(t, "inactive_indicator", "○"),
         };
     }
 
@@ -522,42 +418,6 @@ public sealed class ConfigManager : IDisposable
         }
 
         return beziers;
-    }
-
-    private static GamingConfig ParseGaming(TomlTable table)
-    {
-        if (!table.TryGetValue("gaming", out var obj) || obj is not TomlTable t)
-            return new GamingConfig();
-
-        var gameProcs = new List<string>();
-        if (t.TryGetValue("game_processes", out var pObj) && pObj is TomlArray pArr)
-            gameProcs = pArr.OfType<string>().ToList();
-
-        return new GamingConfig
-        {
-            Enabled = GetBool(t, "enabled", true),
-            SuspendAnimations = GetBool(t, "suspend_animations", true),
-            SuspendBorder = GetBool(t, "suspend_border", true),
-            ReducedPollingMs = GetInt(t, "reduced_polling_ms", 10000),
-            NormalPollingMs = GetInt(t, "normal_polling_ms", 2000),
-            GameProcesses = gameProcs,
-        };
-    }
-
-    private static TouchpadConfig ParseTouchpad(TomlTable table)
-    {
-        if (!table.TryGetValue("touchpad", out var obj) || obj is not TomlTable t)
-            return new TouchpadConfig();
-
-        return new TouchpadConfig
-        {
-            Enabled = GetBool(t, "enabled", true),
-            Fingers = GetInt(t, "fingers", 3),
-            SwipeLeft = GetString(t, "swipe_left", "workspace_prev"),
-            SwipeRight = GetString(t, "swipe_right", "workspace_next"),
-            SwipeUp = GetString(t, "swipe_up", "none"),
-            SwipeDown = GetString(t, "swipe_down", "minimize_all"),
-        };
     }
 
     private static ExcludeConfig ParseExclude(TomlTable table)

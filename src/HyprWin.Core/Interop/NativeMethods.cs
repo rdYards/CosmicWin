@@ -796,6 +796,11 @@ public static class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
 
+    /// <summary>Lock the session (what Win+L does).</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool LockWorkStation();
+
     private const uint TOKEN_QUERY = 0x0008;
     private const int TokenElevation = 20;
     private const int ERROR_ACCESS_DENIED = 5;

@@ -22,8 +22,8 @@ the COSMIC desktop.
 |---|---|---|
 | 1 | Unelevated operation, safe on managed PCs | Done |
 | 2 | Tiling maths in a pure, unit-tested library | Done |
-| 3 | Slim down: remove top bar, system menu, settings GUI, gaming mode, touchpad gestures | Next |
-| 4 | N-ary tiling tree (groups with any number of children) | Planned |
+| 3 | Slim down: tiling only, the Windows taskbar and Start menu stay in charge | Done |
+| 4 | N-ary tiling tree (groups with any number of children) | Next |
 | 5 | Per-workspace auto-tile toggle with floating exceptions | Planned |
 | 6 | Stacks: several windows tabbed in one tile | Planned |
 | 7 | Tree-aware focus, move and swap, orientation toggle | Planned |
@@ -37,12 +37,14 @@ the COSMIC desktop.
 - **Workspaces**: independent workspaces per monitor plus a scratchpad overlay.
 - **Keyboard and mouse control**: focus, move, resize, float, fullscreen, swap by dragging.
 - **Active-window border**, window rules, per-process exclusions.
-- **TOML config with live reload**, and a small CLI over a per-user named pipe.
+- **TOML config with live reload** (no settings GUI), and a small CLI over a per-user named pipe.
 - Elevated windows (Task Manager, admin terminals) are left alone, because Windows does not
   let an unelevated process move them.
 
-Still present from the original project and scheduled for removal in step 3: a top bar that
-replaces the taskbar, a system menu, a settings window, gaming mode and touchpad gestures.
+It deliberately does nothing else. The Windows taskbar, Start menu and system tray are left
+alone, a tap of the Windows key still opens Start, and any `Win+key` shortcut CosmicWin does
+not use itself (`Win+E`, `Win+R`, `Win+V`, `Win+L`, `Win+Shift+S`, ...) goes to Windows as
+usual. The tray icon offers Pause tiling, Reload config and Quit.
 
 ### Default shortcuts
 
@@ -60,6 +62,8 @@ COSMIC preset lands.
 | `SUPER + 1/2/3` | Switch workspace |
 | `SUPER + SHIFT + 1/2/3` | Move window to workspace |
 | `SUPER + S` | Toggle scratchpad |
+| `SUPER + ALT + S` | Move window to scratchpad |
+| `SUPER + M` / `SUPER + SHIFT + M` | Minimize window / restore minimized |
 | `SUPER + SPACE` | Toggle dwindle / master-stack layout |
 | `SUPER + RETURN` | Launch terminal |
 | `SUPER + drag (left button)` | Drop a window on another to swap them |

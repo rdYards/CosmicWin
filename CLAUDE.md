@@ -10,7 +10,8 @@ still named HyprWin until the rename pass. Roadmap is in README.md.
   logic goes here, test-first. Builds and tests on Linux/WSL.
 - `src/HyprWin.Core` — Win32 side: hooks, window tracking, workspaces, config (`net11.0-windows`).
   `TilingEngine` is a thin adapter over `HyprWin.Layout.BspTree`.
-- `src/HyprWin.App` — WPF entry point and windows.
+- `src/HyprWin.App` — WPF tray app: `App.xaml.cs` is the composition root; `KeybindRegistrar`,
+  `IpcCommandHandler`, `App.Tray.cs`, `App.WindowRules.cs` hold the rest. No windows of its own.
 - `tests/HyprWin.Layout.Tests` — xUnit; example, snapshot (ASCII) and randomized invariant tests.
 - `tests/HyprWin.Core.Tests` — xUnit, compiles anywhere but only runs on Windows (CI).
 
@@ -30,6 +31,9 @@ Windows (PowerShell, needs `winget install Microsoft.DotNet.SDK.11`):
 
 ## Rules
 
+- Scope is tiling only. Do not add shell replacements (bars, menus, launchers, settings GUI);
+  the Windows taskbar and Start menu stay in charge and unbound Win+key combos must keep
+  reaching Windows (see `KeyboardHook`).
 - Never require elevation, load drivers, read other processes' memory, add Defender
   exclusions or create scheduled tasks. See `docs/MANAGED-MACHINES.md`; keep it accurate
   when behaviour changes.

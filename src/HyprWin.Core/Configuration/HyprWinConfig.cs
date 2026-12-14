@@ -8,15 +8,11 @@ public sealed class HyprWinConfig
 {
     public KeybindsConfig Keybinds { get; init; } = new();
     public WindowsKeysToSuppressConfig WindowsKeysToSuppress { get; init; } = new();
-    public WindowsKeysToPassthroughConfig WindowsKeysToPassthrough { get; init; } = new();
     public AnimationsConfig Animations { get; init; } = new();
     public LayoutConfig Layout { get; init; } = new();
     public ThemeConfig Theme { get; init; } = new();
-    public TopBarConfig TopBar { get; init; } = new();
     public GeneralConfig General { get; init; } = new();
     public ExcludeConfig Exclude { get; init; } = new();
-    public GamingConfig Gaming { get; init; } = new();
-    public TouchpadConfig Touchpad { get; init; } = new();
 
     /// <summary>Custom program launch shortcuts defined via [[launch]] entries.</summary>
     public List<LaunchEntry> Launch { get; init; } = new();
@@ -62,15 +58,10 @@ public sealed class KeybindsConfig
     public string MoveToWs2 { get; init; } = "SUPER+SHIFT+2";
     public string MoveToWs3 { get; init; } = "SUPER+SHIFT+3";
     public string LaunchTerminal { get; init; } = "SUPER+RETURN";
-    public string LaunchExplorer { get; init; } = "SUPER+E";
-    public string Screenshot     { get; init; } = "SUPER+SHIFT+S";
     public string ResizeLeft { get; init; } = "SUPER+CTRL+LEFT";
     public string ResizeRight { get; init; } = "SUPER+CTRL+RIGHT";
     public string ResizeUp { get; init; } = "SUPER+CTRL+UP";
     public string ResizeDown { get; init; } = "SUPER+CTRL+DOWN";
-    public string LaunchTaskmgr { get; init; } = "CTRL+SHIFT+ESCAPE";
-    public string LaunchSettings { get; init; } = "SUPER+I";
-    public string LaunchColorPicker { get; init; } = "SUPER+SHIFT+C";
     public string SwapHorizontal { get; init; } = "SUPER+SHIFT+X";
     public string SwapVertical { get; init; } = "SUPER+SHIFT+Y";
     public string RotateSplitVertical { get; init; } = "SUPER+Y";
@@ -79,32 +70,13 @@ public sealed class KeybindsConfig
     public string MinimizeWindow { get; init; } = "SUPER+M";
     public string RestoreMinimized { get; init; } = "SUPER+SHIFT+M";
     public string ToggleSpecialWorkspace { get; init; } = "SUPER+S";
-    public string MoveToSpecialWorkspace { get; init; } = "SUPER+SHIFT+S";
+    public string MoveToSpecialWorkspace { get; init; } = "SUPER+ALT+S";
     public string ToggleLayout { get; init; } = "SUPER+SPACE";
 }
 
 public sealed class WindowsKeysToSuppressConfig
 {
-    public List<string> Keys { get; init; } = new()
-    {
-        "WIN+LEFT", "WIN+RIGHT", "WIN+UP", "WIN+DOWN",
-        "WIN+D", "WIN+TAB",
-        "WIN+1", "WIN+2", "WIN+3",
-        "WIN+S", "WIN+SPACE"
-    };
-}
-
-/// <summary>
-/// Windows key combos that should be passed through to the system.
-/// Since HyprWin suppresses the Win key, these combos are re-injected
-/// via keybd_event so the OS and other apps (like Raycast) can handle them.
-/// </summary>
-public sealed class WindowsKeysToPassthroughConfig
-{
-    public List<string> Keys { get; init; } = new()
-    {
-        "WIN+R"
-    };
+    public List<string> Keys { get; init; } = new();
 }
 
 public sealed class AnimationsConfig
@@ -135,7 +107,6 @@ public sealed class LayoutConfig
 
 public sealed class ThemeConfig
 {
-    public string ThemePreset { get; init; } = "Catppuccin Mocha";
     public string BorderActive { get; init; } = "#cba6f7";
     public List<string> BorderActiveGradient { get; init; } = new();
     public double BorderAngle { get; init; } = 45.0;
@@ -144,43 +115,6 @@ public sealed class ThemeConfig
     public double InactiveOpacity { get; init; } = 1.0;
     public bool RoundCorners { get; init; } = true;
     public string Background { get; init; } = "#1e1e2e";
-    public string TopBarBg { get; init; } = "#181825";
-    public string TopBarFg { get; init; } = "#cdd6f4";
-    public string TopBarAccent { get; init; } = "#89b4fa";
-    public string IconTheme { get; init; } = "Emoji";
-}
-
-public sealed class TopBarConfig
-{
-    public bool Enabled { get; init; } = true;
-    public int Height { get; init; } = 30;
-    public string Position { get; init; } = "top";
-    public string Font { get; init; } = "JetBrainsMono Nerd Font";
-    public int FontSize { get; init; } = 12;
-    public TopBarModulesConfig ModulesLeft { get; init; } = new() { Modules = new() { "workspaces" } };
-    public TopBarModulesConfig ModulesCenter { get; init; } = new() { Modules = new() { "clock" } };
-    public TopBarModulesConfig ModulesRight { get; init; } = new() { Modules = new() { "tray", "cpu", "cpu_temp", "gpu", "gpu_temp", "memory", "volume", "battery" } };
-    public ClockConfig Clock { get; init; } = new();
-    public WorkspacesWidgetConfig Workspaces { get; init; } = new();
-}
-
-public sealed class TopBarModulesConfig
-{
-    public List<string> Modules { get; init; } = new();
-}
-
-public sealed class ClockConfig
-{
-    public string Format { get; init; } = "HH:mm:ss";
-    public bool ShowDate { get; init; } = true;
-    public string DateFormat { get; init; } = "ddd dd.MM.yyyy";
-}
-
-public sealed class WorkspacesWidgetConfig
-{
-    public int ShowCount { get; init; } = 3;
-    public string ActiveIndicator { get; init; } = "●";
-    public string InactiveIndicator { get; init; } = "○";
 }
 
 /// <summary>
@@ -237,48 +171,6 @@ public sealed class LaunchEntry
 
     /// <summary>Optional arguments to pass to the command.</summary>
     public string Args { get; init; } = "";
-}
-
-/// <summary>
-/// Programs to exclude from tiling/management.
-/// </summary>
-/// <summary>
-/// Gaming performance configuration. When a fullscreen game is detected,
-/// HyprWin reduces overhead by suspending animations, border rendering,
-/// and lowering timer frequencies.
-/// </summary>
-public sealed class GamingConfig
-{
-    /// <summary>Enable automatic game detection and performance mode.</summary>
-    public bool Enabled { get; init; } = true;
-    /// <summary>Suspend window animations while a fullscreen game is active.</summary>
-    public bool SuspendAnimations { get; init; } = true;
-    /// <summary>Hide border overlay while a fullscreen game is active.</summary>
-    public bool SuspendBorder { get; init; } = true;
-    /// <summary>Reduce system info polling interval (ms) during gaming.</summary>
-    public int ReducedPollingMs { get; init; } = 10000;
-    /// <summary>Normal system info polling interval (ms).</summary>
-    public int NormalPollingMs { get; init; } = 2000;
-    /// <summary>Process names (without .exe) that are always treated as games.</summary>
-    public List<string> GameProcesses { get; init; } = new();
-}
-
-/// <summary>
-/// Touchpad gesture configuration for laptops with Windows Precision Touchpads.
-/// </summary>
-public sealed class TouchpadConfig
-{
-    public bool Enabled { get; init; } = true;
-    /// <summary>Number of fingers required for swipe gestures (3 or 4).</summary>
-    public int Fingers { get; init; } = 3;
-    /// <summary>Action for swipe left: workspace_prev, workspace_next, minimize_all, none.</summary>
-    public string SwipeLeft { get; init; } = "workspace_prev";
-    /// <summary>Action for swipe right.</summary>
-    public string SwipeRight { get; init; } = "workspace_next";
-    /// <summary>Action for swipe up.</summary>
-    public string SwipeUp { get; init; } = "none";
-    /// <summary>Action for swipe down.</summary>
-    public string SwipeDown { get; init; } = "minimize_all";
 }
 
 public sealed class ExcludeConfig

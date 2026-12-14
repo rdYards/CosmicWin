@@ -9,6 +9,7 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 |---|---|---|
 | Global low-level keyboard hook | Catch `Win+…` shortcuts | `SetWindowsHookEx(WH_KEYBOARD_LL)` |
 | Global low-level mouse hook | `Win`+drag to move/resize tiles | `SetWindowsHookEx(WH_MOUSE_LL)` |
+| Synthesizes key presses | The hook holds the `Win` key back to detect shortcuts, then replays a lone `Win` tap (Start menu) and any `Win+key` combo it does not own, so Windows shortcuts keep working | `keybd_event` |
 | Watches window create/destroy/focus events | Know what to tile | `SetWinEventHook` (out-of-context) |
 | Moves, resizes, shows and hides other apps' windows | Tiling and workspaces | `SetWindowPos`, `ShowWindow` |
 | Per-user named pipe `\\.\pipe\hyprwin-ipc` | `hyprwinctl` CLI | ACL: current user only |
@@ -29,6 +30,9 @@ keystrokes, and the program contains no networking code.
   certificates, no installer. `scripts\publish.ps1` copies files to a per-user folder.
 - **No scheduled tasks**, nothing under `HKLM`, nothing in `Program Files`.
 - **No network access.**
+
+It does not replace or hide any part of the Windows shell: the taskbar, Start menu and
+system tray are untouched, and windows are tiled inside the work area Windows reports.
 
 ## Consequences of running unelevated
 
