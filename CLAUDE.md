@@ -1,21 +1,21 @@
 # CosmicWin
 
 COSMIC-style tiling window manager for Windows 10/11 (C# / .NET 11 / WPF / Win32), runs
-unelevated on managed PCs. Started as a fork of IIPikx/hyprwin; code, exe and config are
-still named HyprWin until the rename pass. Roadmap is in README.md.
+unelevated on managed PCs. Started as a fork of IIPikx/hyprwin (credited in README
+and LICENSE; keep those credits). Roadmap is in README.md.
 
 ## Layout
 
-- `src/HyprWin.Layout` — pure tiling tree and geometry (`net11.0`, no Win32). All layout
+- `src/CosmicWin.Layout` — pure tiling tree and geometry (`net11.0`, no Win32). All layout
   logic goes here, test-first. Builds and tests on Linux/WSL.
-- `src/HyprWin.Core` — Win32 side: hooks, window tracking, workspaces, config (`net11.0-windows`).
-  `TilingEngine` is a thin adapter over `HyprWin.Layout.LayoutTree` (one per `Workspace`);
+- `src/CosmicWin.Core` — Win32 side: hooks, window tracking, workspaces, config (`net11.0-windows`).
+  `TilingEngine` is a thin adapter over `CosmicWin.Layout.LayoutTree` (one per `Workspace`);
   `DragTileController`, `StackTabRenderer` and `DropPreviewOverlay` are the drag-to-tile and
   stack UI on top of it.
-- `src/HyprWin.App` — WPF tray app: `App.xaml.cs` is the composition root; `KeybindRegistrar`,
+- `src/CosmicWin.App` — WPF tray app: `App.xaml.cs` is the composition root; `KeybindRegistrar`,
   `IpcCommandHandler`, `App.Tray.cs`, `App.WindowRules.cs` hold the rest. No windows of its own.
-- `tests/HyprWin.Layout.Tests` — xUnit; example, snapshot (ASCII) and randomized invariant tests.
-- `tests/HyprWin.Core.Tests` — xUnit, compiles anywhere but only runs on Windows (CI).
+- `tests/CosmicWin.Layout.Tests` — xUnit; example, snapshot (ASCII) and randomized invariant tests.
+- `tests/CosmicWin.Core.Tests` — xUnit, compiles anywhere but only runs on Windows (CI).
 
 ## Commands
 
@@ -39,6 +39,6 @@ Windows (PowerShell, needs `winget install Microsoft.DotNet.SDK.11`):
 - Never require elevation, load drivers, read other processes' memory, add Defender
   exclusions or create scheduled tasks. See `docs/MANAGED-MACHINES.md`; keep it accurate
   when behaviour changes.
-- New layout behaviour needs tests in `HyprWin.Layout.Tests`; the invariants in
+- New layout behaviour needs tests in `CosmicWin.Layout.Tests`; the invariants in
   `TreeAssert` must keep holding under `InvariantTests`.
 - Win32 changes cannot be verified from WSL: say so, and list what to check by hand.

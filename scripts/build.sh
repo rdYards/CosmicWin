@@ -4,4 +4,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
-exec dotnet build HyprWin.sln --nologo -v quiet "$@"
+exec dotnet build CosmicWin.sln --nologo -v quiet "$@"

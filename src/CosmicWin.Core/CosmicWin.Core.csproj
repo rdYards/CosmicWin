@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.22621.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>CosmicWin.Core</RootNamespace>
+
+    <!-- Assembly metadata -->
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <Company>CosmicWin</Company>
+    <Product>CosmicWin</Product>
+    <Description>CosmicWin Core â€” tiling engine and system services</Description>
+    <Copyright>Copyright Â© 2025-2026 CosmicWin Contributors</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CosmicWin.Layout\CosmicWin.Layout.csproj" />
+    <Using Include="CosmicWin.Layout" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Tomlyn" Version="2.11.2" />
+  </ItemGroup>
+</Project>
+
+
+
+
+
+
+

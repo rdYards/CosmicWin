@@ -11,8 +11,8 @@ try {
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue) -or -not (dotnet --list-sdks)) {
         throw 'No .NET SDK found. Install it with:  winget install Microsoft.DotNet.SDK.11'
     }
-    dotnet build HyprWin.sln -c $config --nologo
+    dotnet build CosmicWin.sln -c $config --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-    dotnet test HyprWin.sln -c $config --no-build --nologo
+    dotnet test CosmicWin.sln -c $config --no-build --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
 } finally { Pop-Location }

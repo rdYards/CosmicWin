@@ -5,7 +5,7 @@ Standard library only (no Pillow, Inkscape or ImageMagick), so it runs in WSL as
 The scene description below is the single source of truth: the SVG files and the PNG
 rasters are both produced from it.
 
-    scripts/brand.py             # writes assets/brand/ and src/HyprWin.App/cosmicwin.ico
+    scripts/brand.py             # writes assets/brand/ and src/CosmicWin.App/cosmicwin.ico
     scripts/brand.py --out DIR   # writes somewhere else
 
 The wordmark is converted to outlines from a TrueType font, so the SVGs carry no font
@@ -18,7 +18,7 @@ import struct
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APP_ICON = os.path.join(ROOT, "src", "HyprWin.App", "cosmicwin.ico")  # exe and tray icon
+APP_ICON = os.path.join(ROOT, "src", "CosmicWin.App", "cosmicwin.ico")  # exe and tray icon
 
 FONT_SEARCH = {
     "bold": ["/mnt/c/Windows/Fonts/Roboto-Bold.ttf",

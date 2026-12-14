@@ -15,5 +15,5 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: dotnet build HyprWin.sln -c Release --nologo
-      - run: dotnet test HyprWin.sln -c Release --no-build --nologo
+      - run: dotnet build CosmicWin.sln -c Release --nologo
+      - run: dotnet test CosmicWin.sln -c Release --no-build --nologo

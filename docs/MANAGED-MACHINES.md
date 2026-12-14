@@ -1,6 +1,6 @@
 # Running CosmicWin on a managed (domain / EDR-monitored) PC
 
-CosmicWin (the program is still named HyprWin on disk) is built to run as an ordinary user process. This page lists exactly what it
+CosmicWin is built to run as an ordinary user process. This page lists exactly what it
 does to the system, so it can be reviewed by whoever looks after the machine.
 
 ## What it does
@@ -14,9 +14,9 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Reads other windows' captions | Labels on the tab strip of a stack; window titles are shown on screen and appear in the local log file next to window events; they are never sent anywhere | `GetWindowText` |
 | Draws small borderless windows of its own | Active-window border, tab strip above a stack, translucent drop preview while dragging. None of them takes keyboard focus | WPF windows with `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` |
 | Moves, resizes, shows and hides other apps' windows | Tiling and workspaces | `SetWindowPos`, `ShowWindow` |
-| Per-user named pipe `\\.\pipe\hyprwin-ipc` | `hyprwinctl` CLI | ACL: current user only |
-| Reads/writes `%APPDATA%\HyprWin\` | Config and log | |
-| Optional `HKCU\…\CurrentVersion\Run\HyprWin` value | Start at logon, off by default | |
+| Per-user named pipe `\\.\pipe\cosmicwin-ipc` | `cosmicwinctl` CLI | ACL: current user only |
+| Reads/writes `%APPDATA%\CosmicWin\` | Config and log | |
+| Optional `HKCU\…\CurrentVersion\Run\CosmicWin` value | Start at logon, off by default | |
 | Sets `ForegroundLockTimeout` to 0 for the session | Reliable keyboard focus switching | `SystemParametersInfo` (not persisted) |
 
 Keyboard hooks are what security tools most often ask about. The hook compares key
@@ -45,24 +45,24 @@ above the layout and are not tiled.
 ## Verifying on your machine
 
 ```powershell
-(Get-MpPreference).ExclusionPath                      # nothing mentioning HyprWin
-schtasks /query /tn HyprWin                           # "cannot find the file specified"
+(Get-MpPreference).ExclusionPath                      # nothing mentioning CosmicWin
+schtasks /query /tn CosmicWin                           # "cannot find the file specified"
 driverquery | findstr /i winring                      # no output
-Get-Process HyprWin.App | % { $_.Path }               # under your user profile
+Get-Process CosmicWin | % { $_.Path }               # under your user profile
 ```
 
 ## Removing it
 
 Quit from the tray icon (or `Ctrl+Alt+Shift+Q`), delete the publish folder and
-`%APPDATA%\HyprWin`. If autostart was enabled, turn it off in the tray menu first or
-delete the `HyprWin` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+`%APPDATA%\CosmicWin`. If autostart was enabled, turn it off in the tray menu first or
+delete the `CosmicWin` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
 If an **older upstream build** was ever installed on the machine, also remove what it left
 behind, from an elevated PowerShell:
 
 ```powershell
-schtasks /delete /tn HyprWin /f
-Remove-MpPreference -ExclusionPath "C:\Program Files\HyprWin"
+schtasks /delete /tn CosmicWin /f
+Remove-MpPreference -ExclusionPath "C:\Program Files\CosmicWin"
 ```
 
 ## If IT asks for more
@@ -70,5 +70,5 @@ Remove-MpPreference -ExclusionPath "C:\Program Files\HyprWin"
 - Application allow-listing (AppLocker / WDAC) may block unsigned binaries in user-writable
   folders. The fix is signing the build with an organisation-issued code-signing
   certificate, or an allow rule for the publish path.
-- The source for everything above is in `src/HyprWin.Core`: `KeyboardHook.cs`,
+- The source for everything above is in `src/CosmicWin.Core`: `KeyboardHook.cs`,
   `MouseHook.cs`, `WindowTracker.cs`, `IpcServer.cs`, `AutostartManager.cs`.

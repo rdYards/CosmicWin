@@ -4,4 +4,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
-exec dotnet test tests/HyprWin.Layout.Tests --nologo -v quiet "$@"
+exec dotnet test tests/CosmicWin.Layout.Tests --nologo -v quiet "$@"

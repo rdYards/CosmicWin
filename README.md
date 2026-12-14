@@ -18,9 +18,7 @@ it can be used on managed work machines. See
 [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it touches.
 
 > **Status: early.** The COSMIC tiling model below is implemented and its layout logic is
-> covered by tests, but the Windows side has had little real-world use yet. The code,
-> executable and config still carry the name of the project it started from, HyprWin; that
-> rename is pending.
+> covered by tests, but the Windows side has had little real-world use yet.
 
 CosmicWin is an independent project. It is not affiliated with or endorsed by System76 or
 the COSMIC desktop.
@@ -51,12 +49,12 @@ Once the files exist, delete this comment's opening and closing lines to show th
 | 2 | Tiling maths in a pure, unit-tested library | Done |
 | 3 | Slim down: tiling only, the Windows taskbar and Start menu stay in charge | Done |
 | 4 | N-ary tiling tree (groups with any number of children) | Done |
-| 5 | Per-workspace auto-tile toggle with floating exceptions | Planned |
+| 5 | Per-workspace auto-tile toggle with floating exceptions | Done |
 | 6 | Stacks: several windows tabbed in one tile | Done |
 | 7 | Tree-aware focus, move and swap, orientation toggle | Done |
 | 8 | Drag-to-tile with drop-zone hints and an active-window hint | Done |
 | 9 | COSMIC keybindings as the defaults | Done |
-| 10 | Rename code, executable and config folder to CosmicWin | Planned |
+| 10 | Rename code, executable and config folder to CosmicWin | Done |
 | 11 | Daily use on a managed PC, first tagged release | Planned |
 
 ## What works today
@@ -122,7 +120,7 @@ Differences from COSMIC that come from Windows itself:
 
 ### Configuration
 
-`%APPDATA%\HyprWin\hyprwin.toml` is created on first run with every option documented
+`%APPDATA%\CosmicWin\cosmicwin.toml` is created on first run with every option documented
 inline. Changes apply as soon as the file is saved.
 
 ## Building
@@ -137,7 +135,7 @@ inline. Changes apply as soon as the file is saved.
 ```powershell
 .\scripts\build.ps1      # build + all tests
 .\scripts\run-dev.ps1    # isolated dev instance; Ctrl+Alt+Shift+Q quits and restores windows
-.\scripts\publish.ps1    # portable build in %LOCALAPPDATA%\Programs\HyprWin
+.\scripts\publish.ps1    # portable build in %LOCALAPPDATA%\Programs\CosmicWin
 ```
 
 ### Layout tests from WSL / Linux
@@ -153,12 +151,12 @@ scripts/build.sh          # compile the whole solution (the app itself only runs
 
 ```
 src/
-├── HyprWin.Layout/   Pure tiling tree and geometry. No Win32, fully unit-tested.
-├── HyprWin.Core/     Win32 side: hooks, window tracking, workspaces, config, IPC.
-└── HyprWin.App/      WPF entry point and windows.
+├── CosmicWin.Layout/   Pure tiling tree and geometry. No Win32, fully unit-tested.
+├── CosmicWin.Core/     Win32 side: hooks, window tracking, workspaces, config, IPC.
+└── CosmicWin.App/      WPF entry point and windows.
 tests/
-├── HyprWin.Layout.Tests/   Example, snapshot and randomized invariant tests (any OS).
-└── HyprWin.Core.Tests/     Windows-only tests.
+├── CosmicWin.Layout.Tests/   Example, snapshot and randomized invariant tests (any OS).
+└── CosmicWin.Core.Tests/     Windows-only tests.
 ```
 
 ## Credits

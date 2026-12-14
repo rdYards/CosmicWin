@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.22621.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>CosmicWin.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>cosmicwin.ico</ApplicationIcon>
+
+    <!-- The executable is CosmicWin.exe -->
+    <AssemblyName>CosmicWin</AssemblyName>
+
+    <!-- Assembly metadata -->
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <InformationalVersion>1.1.0</InformationalVersion>
+    <Company>CosmicWin</Company>
+    <Product>CosmicWin</Product>
+    <Authors>CosmicWin Contributors</Authors>
+    <Description>CosmicWin: COSMIC-style tiling window manager for Windows</Description>
+    <Copyright>Copyright (c) 2026 IIPikx, rdYards</Copyright>
+
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CosmicWin.Core\CosmicWin.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="cosmicwinctl.cmd">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>
+
+
+
+
+
+
+

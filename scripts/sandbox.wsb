@@ -1,17 +1,17 @@
 <!-- Windows Sandbox: try a build on a throwaway desktop instead of your real one.
-     1. Run  scripts\publish.ps1 -SelfContained -Output C:\HyprWinSandbox
-     2. Double-click this file. The build appears read-only at C:\HyprWin inside the sandbox.
+     1. Run  scripts\publish.ps1 -SelfContained -Output C:\CosmicWinSandbox
+     2. Double-click this file. The build appears read-only at C:\CosmicWin inside the sandbox.
      Requires the "Windows Sandbox" optional feature (Pro/Enterprise). -->
 <Configuration>
   <Networking>Disable</Networking>
   <MappedFolders>
     <MappedFolder>
-      <HostFolder>C:\HyprWinSandbox</HostFolder>
-      <SandboxFolder>C:\HyprWin</SandboxFolder>
+      <HostFolder>C:\CosmicWinSandbox</HostFolder>
+      <SandboxFolder>C:\CosmicWin</SandboxFolder>
       <ReadOnly>true</ReadOnly>
     </MappedFolder>
   </MappedFolders>
   <LogonCommand>
-    <Command>explorer.exe C:\HyprWin</Command>
+    <Command>explorer.exe C:\CosmicWin</Command>
   </LogonCommand>
 </Configuration>
