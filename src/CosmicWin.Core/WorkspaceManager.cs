@@ -81,6 +81,85 @@ public sealed class WorkspaceManager
     /// <summary>
     /// Assign existing tracked windows to workspace 0 of their respective monitors.
     /// </summary>
+    /// <summary>
+    /// Bring the workspaces in line with the monitors that are connected now (docking,
+    /// undocking, a projector). A new monitor gets its own set of workspaces. The windows
+    /// of a monitor that went away move to the same-numbered workspace of a remaining one,
+    /// so nothing is left on a screen that no longer exists.
+    /// </summary>
+    public void ReconcileMonitors()
+    {
+        var live = _monitorManager.Monitors.Select(m => m.Index).ToHashSet();
+        if (live.Count == 0 || _workspaceCount == 0) return;
+
+        foreach (int index in live)
+        {
+            if (_monitorWorkspaces.ContainsKey(index)) continue;
+            var workspaces = new Workspace[_workspaceCount];
+            for (int i = 0; i < _workspaceCount; i++)
+                workspaces[i] = new Workspace { Id = i, MonitorIndex = index };
+            _monitorWorkspaces[index] = workspaces;
+            _activeWorkspaceIndex[index] = 0;
+            Logger.Instance.Info($"Monitor {index} connected: workspaces created");
+        }
+
+        int fallback = live.Min();
+        foreach (int gone in _monitorWorkspaces.Keys.Where(k => !live.Contains(k)).ToList())
+        {
+            var from = _monitorWorkspaces[gone];
+            var to = _monitorWorkspaces[fallback];
+            int moved = 0;
+            for (int i = 0; i < from.Length && i < to.Length; i++)
+            {
+                foreach (var w in from[i].Windows)
+                {
+                    w.MonitorIndex = fallback;
+                    to[i].Windows.Add(w);
+                    moved++;
+                }
+                from[i].Windows.Clear();
+                from[i].Layout.Clear();
+            }
+
+            if (_specialWorkspaces.Remove(gone, out var special) && special.Windows.Count > 0)
+            {
+                var target = GetSpecialWorkspace(fallback);
+                foreach (var w in special.Windows)
+                {
+                    w.MonitorIndex = fallback;
+                    target.Windows.Add(w);
+                    moved++;
+                }
+            }
+
+            _monitorWorkspaces.Remove(gone);
+            _activeWorkspaceIndex.Remove(gone);
+            _specialWorkspaceVisible.Remove(gone);
+            Logger.Instance.Info($"Monitor {gone} disconnected: {moved} window(s) moved to monitor {fallback}");
+        }
+
+        // Windows rearranges visible windows itself when the monitor layout changes, and
+        // monitor numbers can shift. Visible windows follow the monitor they are on now.
+        foreach (var (monIdx, workspaces) in _monitorWorkspaces.ToList())
+        {
+            var active = workspaces[GetActiveWorkspaceIndex(monIdx)];
+            foreach (var w in active.Windows.ToList())
+            {
+                if (!NativeMethods.IsWindow(w.Handle)) continue;
+                var mon = _monitorManager.GetMonitorForWindow(w.Handle);
+                if (mon == null || mon.Index == monIdx) continue;
+                var target = GetActiveWorkspace(mon.Index);
+                if (target == null) continue;
+
+                active.Windows.Remove(w);
+                if (active.FocusedWindow == w) active.FocusedWindow = active.Windows.LastOrDefault();
+                w.MonitorIndex = mon.Index;
+                w.WorkspaceId = target.Id;
+                target.Windows.Add(w);
+            }
+        }
+    }
+
     public void AssignExistingWindows()
     {
         foreach (var w in _windowTracker.Windows)

@@ -628,7 +628,13 @@ public partial class App : Application
     private void OnMonitorsChanged()
     {
         if (_shuttingDown) return;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, RetileAll);
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            // A monitor was plugged in or removed (or only the work area changed):
+            // give new monitors workspaces and rescue windows from removed ones.
+            _workspaceManager.ReconcileMonitors();
+            RetileAll();
+        });
     }
 
     // ──────────────── IPC ────────────────
