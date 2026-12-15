@@ -37,6 +37,8 @@ public partial class App : Application
     private IpcCommandHandler _ipcHandler = null!;
     private HwndSource? _messageHookSource;
     private Mutex? _instanceMutex;
+    /// <summary>Windows' ForegroundLockTimeout before CosmicWin set it to 0; put back on exit.</summary>
+    private uint? _savedForegroundLockTimeout;
 
     // Set as soon as shutdown begins: guards queued BeginInvoke handlers.
     private volatile bool _shuttingDown;
@@ -122,8 +124,9 @@ public partial class App : Application
             }
 
             // Windows blocks SetForegroundWindow from background processes after a timeout.
-            // Setting it to 0 for this session makes keyboard focus switching reliable.
-            try { NativeMethods.DisableForegroundLockTimeout(); }
+            // Setting it to 0 while CosmicWin runs makes keyboard focus switching reliable;
+            // the previous value is put back on exit.
+            try { _savedForegroundLockTimeout = NativeMethods.DisableForegroundLockTimeout(); }
             catch (Exception ex) { Logger.Instance.Warn($"Could not disable ForegroundLockTimeout: {ex.Message}"); }
 
             // Configuration (optional: --config <path>)
@@ -275,6 +278,7 @@ public partial class App : Application
 
             // Put every managed window back where it was before CosmicWin started
             _windowTracker?.RestoreAllWindows();
+            RestoreForegroundLockTimeout();
 
             _windowTracker?.Dispose();
             _animationEngine?.Dispose();
@@ -335,6 +339,16 @@ public partial class App : Application
             Logger.Instance.Error($"Fatal unhandled exception (terminating={args.IsTerminating})", ex);
         if (!args.IsTerminating || _shuttingDown) return;
         try { _windowTracker?.RestoreAllWindows(); } catch { /* nothing left to do */ }
+        try { RestoreForegroundLockTimeout(); } catch { /* nothing left to do */ }
+    }
+
+    /// <summary>Undo the one system setting CosmicWin changes while it runs.</summary>
+    private void RestoreForegroundLockTimeout()
+    {
+        if (_savedForegroundLockTimeout is not uint saved) return;
+        _savedForegroundLockTimeout = null;
+        if (!NativeMethods.RestoreForegroundLockTimeout(saved))
+            Logger.Instance.Warn($"Could not restore ForegroundLockTimeout to {saved} ms; it stays 0 until you sign out.");
     }
 
     private void Panic()

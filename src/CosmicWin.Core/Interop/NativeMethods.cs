@@ -710,15 +710,22 @@ public static class NativeMethods
     /// Disable ForegroundLockTimeout so keyboard-driven focus changes always work.
     /// Komorebi does this on startup to ensure SetForegroundWindow is never blocked.
     /// </summary>
-    public static void DisableForegroundLockTimeout()
+    /// <returns>The value that was in force, to hand to <see cref="RestoreForegroundLockTimeout"/>
+    /// on exit; null when it was already 0 or could not be read, and nothing was changed.</returns>
+    public static uint? DisableForegroundLockTimeout()
     {
         uint currentValue = 0;
-        SystemParametersInfo(SPI_GETFOREGROUNDLOCKTIMEOUT, 0, ref currentValue, 0);
-        if (currentValue != 0)
-        {
-            SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, IntPtr.Zero, SPIF_SENDCHANGE);
-        }
+        if (!SystemParametersInfo(SPI_GETFOREGROUNDLOCKTIMEOUT, 0, ref currentValue, 0) || currentValue == 0)
+            return null;
+        // No SPIF_UPDATEINIFILE: the change is for this sign-in session only, never the registry.
+        return SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, IntPtr.Zero, SPIF_SENDCHANGE)
+            ? currentValue
+            : null;
     }
+
+    /// <summary>Put back the timeout <see cref="DisableForegroundLockTimeout"/> replaced.</summary>
+    public static bool RestoreForegroundLockTimeout(uint milliseconds) =>
+        SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, new IntPtr(milliseconds), SPIF_SENDCHANGE);
 
     /// <summary>
     /// Returns the process image name (without path or extension) for a given PID.

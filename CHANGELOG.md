@@ -7,6 +7,11 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- Quitting (tray menu, panic key or a crash) puts Windows' foreground lock timeout back to
+  what it was. It used to stay at 0 until sign-out.
+
 ## [2.0.0-beta.2] - 2026-12-14
 
 Second test build. New: an installer, quick settings in the tray menu, and a diagnostics
