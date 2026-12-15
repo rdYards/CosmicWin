@@ -54,6 +54,16 @@ public static class DiagnosticsExporter
         return words;
     }
 
+    // An uncommented `args = ...` line of a [[launch]] entry in the config file.
+    private static readonly Regex LaunchArgs = new(@"^(?<lead>[ \t]*args[ \t]*=[ \t]*)[^\r\n]*", RegexOptions.Compiled | RegexOptions.Multiline);
+
+    /// <summary>
+    /// Blank the arguments of [[launch]] entries in config text. They are the one place in
+    /// the file where a password, token or internal server name is likely to end up.
+    /// </summary>
+    public static string ScrubLaunchArgs(string configText) =>
+        LaunchArgs.Replace(configText, m => m.Groups["lead"].Value + "\"<removed>\"");
+
     private static string ScrubPaths(string text, string? userProfile)
     {
         if (!string.IsNullOrEmpty(userProfile))
@@ -102,11 +112,12 @@ public static class DiagnosticsExporter
             "cosmicwin.log   the most recent log lines (and cosmicwin.log.1, the file before it)\r\n\r\n" +
             "Your user-profile path has been replaced by %USERPROFILE%, and your account name and\r\n" +
             "PC name by <user> and <pc>. Logs name programs by process name and do not contain\r\n" +
-            "window titles. The config file is included as you\r\n" +
-            "wrote it: have a look before sharing if you put anything private in it.\r\n");
+            "window titles. The config file is included as you wrote it, except that the\r\n" +
+            "arguments of [[launch]] entries are removed: have a look before sharing if you put\r\n" +
+            "anything private in it.\r\n");
 
         Add(zip, "system.txt", Scrub(systemInfo, userProfile, privateWords));
-        AddFile(zip, "cosmicwin.toml", configPath, userProfile, privateWords, int.MaxValue);
+        AddFile(zip, "cosmicwin.toml", configPath, userProfile, privateWords, int.MaxValue, ScrubLaunchArgs);
         AddFile(zip, "cosmicwin.log", logPath, userProfile, privateWords, MaxLogBytes);
         AddFile(zip, "cosmicwin.log.1", Logger.PreviousLogPath(logPath), userProfile, privateWords, MaxLogBytes);
         if (extraFiles != null)
@@ -117,7 +128,7 @@ public static class DiagnosticsExporter
     }
 
     private static void AddFile(ZipArchive zip, string name, string path, string? userProfile,
-        IReadOnlyDictionary<string, string>? privateWords, int maxBytes)
+        IReadOnlyDictionary<string, string>? privateWords, int maxBytes, Func<string, string>? alsoScrub = null)
     {
         if (!File.Exists(path)) return;
         string text;
@@ -127,6 +138,7 @@ public static class DiagnosticsExporter
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             text = reader.ReadToEnd();
+            if (alsoScrub != null) text = alsoScrub(text);
         }
         catch (Exception ex)
         {

@@ -65,7 +65,8 @@ public static class KeybindRegistrar
             var cmd = entry.Command;
             var args = entry.Args;
             hook.RegisterKeybind(entry.Shortcut, () => d.LaunchProgram(cmd, args));
-            Logger.Instance.Debug($"Registered custom launch: {entry.Shortcut} → {cmd} {args}".TrimEnd());
+            // Arguments stay out of the log: they can hold tokens or server names.
+            Logger.Instance.Debug($"Registered custom launch: {entry.Shortcut} → {cmd}");
         }
 
         // Registered last so no config entry can override it.

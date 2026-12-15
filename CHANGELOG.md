@@ -7,6 +7,11 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- The arguments of `[[launch]]` entries are no longer written to the log, and are removed
+  from the config copy in a diagnostics export.
+
 ### Fixed
 
 - Quitting (tray menu, panic key or a crash) puts Windows' foreground lock timeout back to

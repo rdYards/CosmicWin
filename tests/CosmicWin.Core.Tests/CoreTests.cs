@@ -372,6 +372,21 @@ public class DiagnosticsExporterTests
     }
 
     [Fact]
+    public void Launch_arguments_are_removed_from_the_config_copy_but_comments_and_other_keys_stay()
+    {
+        string toml =
+            "[[launch]]\r\nshortcut = \"SUPER+B\"\r\ncommand  = \"tool.exe\"\r\n  args     = \"--token s3cret\"\r\n" +
+            "# args     = \"-p PowerShell\"\nargs=\"x\"\n";
+
+        string scrubbed = DiagnosticsExporter.ScrubLaunchArgs(toml);
+
+        Assert.DoesNotContain("s3cret", scrubbed);
+        Assert.Contains("command  = \"tool.exe\"\r\n  args     = \"<removed>\"\r\n", scrubbed);
+        Assert.Contains("# args     = \"-p PowerShell\"\n", scrubbed);
+        Assert.EndsWith("args=\"<removed>\"\n", scrubbed);
+    }
+
+    [Fact]
     public void Tail_keeps_the_end_and_starts_on_a_whole_line()
     {
         string text = string.Join("\n", Enumerable.Range(1, 100).Select(i => $"line {i:000}"));
