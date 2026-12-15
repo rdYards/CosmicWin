@@ -11,6 +11,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 - Quitting (tray menu, panic key or a crash) puts Windows' foreground lock timeout back to
   what it was. It used to stay at 0 until sign-out.
+- A program that connects to the command pipe and sends nothing, or sends an endless line,
+  no longer blocks `cosmicwinctl`: commands are limited to 1 KB and two seconds.
 
 ## [2.0.0-beta.2] - 2026-12-14
 

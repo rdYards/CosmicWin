@@ -270,6 +270,41 @@ public class SystemReportTests
         Assert.Equal(expected, KeyboardHook.ShortName(expression));
 }
 
+public class IpcCommandReadTests
+{
+    private static Task<string?> Read(byte[] bytes, int max = IpcServer.MaxCommandBytes) =>
+        IpcServer.ReadCommandAsync(new MemoryStream(bytes), max, CancellationToken.None);
+
+    [Fact]
+    public async Task A_command_is_read_up_to_the_newline_without_the_byte_order_mark()
+    {
+        var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes("dispatch focus left\r\nignored")).ToArray();
+        Assert.Equal("dispatch focus left", await Read(bytes));
+    }
+
+    [Fact]
+    public async Task A_command_without_a_newline_is_taken_when_the_client_closes()
+    {
+        Assert.Equal("version", await Read(System.Text.Encoding.UTF8.GetBytes("version")));
+    }
+
+    [Fact]
+    public async Task A_line_longer_than_the_limit_is_refused()
+    {
+        Assert.Null(await Read(System.Text.Encoding.UTF8.GetBytes(new string('x', 5000) + "\n")));
+        Assert.Equal("abc", await Read(System.Text.Encoding.UTF8.GetBytes("abc\n"), max: 4));
+    }
+
+    [Fact]
+    public async Task A_silent_client_is_given_up_on()
+    {
+        using var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.In);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => IpcServer.ReadCommandAsync(pipe, IpcServer.MaxCommandBytes, cts.Token));
+    }
+}
+
 public class DiagnosticsExporterTests
 {
     [Fact]

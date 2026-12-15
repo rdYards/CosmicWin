@@ -25,6 +25,35 @@ public sealed class IpcServer : IDisposable
         var safe = new string(instance.Where(char.IsLetterOrDigit).Take(32).ToArray());
         return safe.Length == 0 ? "cosmicwin-ipc" : $"cosmicwin-ipc-{safe}";
     }
+
+    /// <summary>Longest command accepted, in bytes. Real commands are a few dozen.</summary>
+    public const int MaxCommandBytes = 1024;
+
+    /// <summary>How long a connected client has to send its command before it is dropped.</summary>
+    public static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Read one line of at most <paramref name="maxBytes"/> from a client. Returns null when
+    /// the line is longer than that, so a client cannot make the server buffer without end.
+    /// </summary>
+    public static async Task<string?> ReadCommandAsync(Stream stream, int maxBytes, CancellationToken ct)
+    {
+        var buffer = new byte[maxBytes];
+        int length = 0;
+        while (true)
+        {
+            int newline = Array.IndexOf(buffer, (byte)'\n', 0, length);
+            if (newline >= 0) { length = newline; break; }
+            if (length == buffer.Length) return null;
+            int read = await stream.ReadAsync(buffer.AsMemory(length), ct);
+            if (read == 0) break; // client closed without a newline: take what it sent
+            length += read;
+        }
+        // StreamReader drops the byte-order mark that the client's StreamWriter sends first.
+        using var reader = new StreamReader(new MemoryStream(buffer, 0, length), Encoding.UTF8);
+        return (await reader.ReadToEndAsync(ct)).Trim();
+    }
+
     private readonly Func<string, Task<string>> _commandHandler;
     private CancellationTokenSource? _cts;
     private Task? _serverTask;
@@ -60,19 +89,28 @@ public sealed class IpcServer : IDisposable
 
                 await pipeServer.WaitForConnectionAsync(ct);
 
-                using var reader = new StreamReader(pipeServer, Encoding.UTF8);
                 using var writer = new StreamWriter(pipeServer, Encoding.UTF8) { AutoFlush = true };
 
-                string? line = await reader.ReadLineAsync(ct);
-                if (!string.IsNullOrWhiteSpace(line))
+                // A client that connects and then sends nothing must not hold the pipe.
+                string? line;
+                using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
-                    string response = await _commandHandler(line.Trim());
-                    await writer.WriteLineAsync(response);
+                    readCts.CancelAfter(ReadTimeout);
+                    line = await ReadCommandAsync(pipeServer, MaxCommandBytes, readCts.Token);
                 }
+
+                if (line == null)
+                    await writer.WriteLineAsync("error: command too long");
+                else if (line.Length > 0)
+                    await writer.WriteLineAsync(await _commandHandler(line));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
             }
             catch (OperationCanceledException)
             {
-                break;
+                Logger.Instance.Debug("IPC client sent no command in time, connection dropped");
             }
             catch (Exception ex)
             {
