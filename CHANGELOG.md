@@ -7,6 +7,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+## [2.0.0-beta.3] - 2026-12-14
+
 ### Added
 
 - Resizing the way COSMIC does it: hold `Win+R` and press an arrow to grow the focused
@@ -120,6 +122,7 @@ that runs without administrator rights. It began as a fork of HyprWin by IIPikx.
   monitoring, the kernel driver dependency, the scheduled task and the old installer that
   added Windows Defender exclusions.
 
-[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.2...HEAD
+[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.3...HEAD
+[2.0.0-beta.3]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.2...v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.1...v2.0.0-beta.2
 [2.0.0-beta.1]: https://github.com/rdYards/CosmicWin/releases/tag/v2.0.0-beta.1
