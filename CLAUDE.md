@@ -32,6 +32,10 @@ Windows (PowerShell, needs `winget install Microsoft.DotNet.SDK.11`):
     .\scripts\run-dev.ps1           # run an isolated dev instance (panic key: Ctrl+Alt+Shift+Q)
     .\scripts\publish.ps1           # portable per-user build
 
+Releases: push a tag `vX.Y.Z`; `.github/workflows/release.yml` validates, builds, attests and
+publishes. The version lives only in `Directory.Build.props`; every user-visible change gets
+a line under `## [Unreleased]` in `CHANGELOG.md`. Steps are in `docs/RELEASING.md`.
+
 ## Rules
 
 - Scope is tiling only. Do not add shell replacements (bars, menus, launchers) or a settings

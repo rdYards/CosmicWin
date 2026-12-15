@@ -13,7 +13,7 @@
 aims to bring the tiling experience of the [COSMIC desktop](https://system76.com/cosmic) to
 Windows: auto-tiling per workspace, window stacks, tree-aware move and swap, and drag-to-tile.
 
-It runs as an ordinary user process (no administrator rights, no drivers, no installer), so
+It runs as an ordinary user process (no administrator rights, no drivers), so
 it can be used on managed work machines. See
 [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it touches.
 
@@ -154,19 +154,21 @@ as you wrote it.
 
 ## Getting it
 
-There is no installer. Either build it yourself (next section), or download a ready-made
-portable build:
+Download from the [Releases](https://github.com/rdYards/CosmicWin/releases) page, or build
+it yourself (next section):
 
-- **Releases**: once a version is tagged, zips appear on the
-  [Releases](https://github.com/rdYards/CosmicWin/releases) page. The plain zip needs the
-  .NET 11 Desktop Runtime (`winget install Microsoft.DotNet.DesktopRuntime.11`); the
-  `self-contained` zip needs nothing installed.
+- **Installer**: `CosmicWin-Setup-<version>.exe` installs for your user only, without
+  administrator rights, into `%LOCALAPPDATA%\Programs\CosmicWin`. It adds a Start menu
+  entry, can start CosmicWin when you sign in, and is removed again under Installed apps.
+  To update, run a newer installer over it.
+- **Portable**: the `self-contained` zip needs nothing installed; the plain zip is smaller
+  and needs the .NET 11 Desktop Runtime (`winget install Microsoft.DotNet.DesktopRuntime.11`).
 - **Latest commit**: every CI run on `main` attaches a `CosmicWin-portable` build to its
   [run page](https://github.com/rdYards/CosmicWin/actions/workflows/ci.yml) for 14 days
   (GitHub sign-in required).
 
-Unpack the folder anywhere under your user profile and run `CosmicWin.exe`. The builds are
-not code-signed, so Windows SmartScreen may ask for confirmation the first time, and a PC
+A portable folder can be unpacked anywhere under your user profile; run `CosmicWin.exe`.
+The builds are not code-signed, so Windows SmartScreen may ask for confirmation the first time, and a PC
 with application allow-listing may refuse to run them; see
 [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md).
 

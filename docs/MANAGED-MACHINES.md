@@ -31,7 +31,10 @@ keystrokes, and the program contains no networking code.
 - **No kernel driver.** The hardware-sensor library (LibreHardwareMonitor / WinRing0) is gone.
 - **No reading other processes' memory.** The Explorer tray-icon reader is gone.
 - **No Windows Defender exclusions**, no `-ExecutionPolicy Bypass`, no self-signed
-  certificates, no installer. `scripts\publish.ps1` copies files to a per-user folder.
+  certificates. The optional installer is per-user: it never asks for elevation and writes
+  only to `%LOCALAPPDATA%\Programs\CosmicWin`, the Start menu folder of your profile and
+  `HKCU` (an uninstall entry, and the Run value if you tick "start when I sign in").
+  `scripts\publish.ps1` copies files to a per-user folder without it.
 - **No scheduled tasks**, nothing under `HKLM`, nothing in `Program Files`.
 - **No network access.**
 

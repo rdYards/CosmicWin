@@ -17,7 +17,7 @@ Alternatives:
 CosmicWin is a keyboard-driven tiling window manager for Windows 10 and 11, modelled on the
 tiling of the COSMIC desktop. It is for people who tile on Linux at home and then sit down at
 a locked-down work PC: it runs as an ordinary user process with no administrator rights, no
-drivers and no installer, and it does one job. Windows open into a tidy layout, you move
+drivers, and it does one job. Windows open into a tidy layout, you move
 between them from the keyboard, and the taskbar, Start menu and every Windows shortcut you
 did not rebind keep working exactly as before.
 
@@ -29,7 +29,8 @@ For people who already use a tiling WM on Linux and want the same on a managed W
 
 - No administrator rights, ever. It is a normal per-user process.
 - No drivers, no services, no scheduled tasks, no Defender exclusions.
-- No installer: a portable build you unpack into your own profile and can delete again.
+- A per-user installer or a portable folder: either lives in your own profile, needs no
+  administrator rights and can be removed again.
 - A written account of exactly what it touches, for you or your IT team:
   [MANAGED-MACHINES.md](MANAGED-MACHINES.md).
 
@@ -69,7 +70,7 @@ For people who already use a tiling WM on Linux and want the same on a managed W
 I tile on Linux and spend my working day on a managed Windows PC, where most tiling window
 managers either want elevation or want to replace half the shell. CosmicWin is my attempt at
 the other approach: a tiling window manager that runs as an ordinary user process, with no
-administrator rights, no drivers and no installer, and that leaves the taskbar, the Start
+administrator rights and no drivers, and that leaves the taskbar, the Start
 menu and your existing Windows shortcuts alone.
 
 It follows the COSMIC desktop's tiling model. What works today: automatic tiling with gaps,
@@ -89,7 +90,7 @@ https://github.com/rdYards/CosmicWin
 
 ### Short version (social)
 
-CosmicWin: COSMIC-style tiling for Windows 10/11. No admin rights, no drivers, no installer,
+CosmicWin: COSMIC-style tiling for Windows 10/11. No admin rights, no drivers,
 and it leaves your taskbar and Start menu alone, so it is usable on a managed work PC. Auto-tiling,
 stacks, tree-aware move and drag-to-tile, on COSMIC's keys. Early but working. MIT, a fork of HyprWin by
 IIPikx. Not affiliated with System76. https://github.com/rdYards/CosmicWin
