@@ -117,7 +117,7 @@ public partial class App
             ConfigEditor.SetBool(text, "animations", "enabled", animations.IsChecked));
 
         var workspaces = new MenuItem { Header = "Win+number" };
-        var perMonitor = new MenuItem { Header = "Switches workspace on the current monitor", IsCheckable = true };
+        var perMonitor = new MenuItem { Header = "Goes to that virtual desktop", IsCheckable = true };
         var jumpsMonitor = new MenuItem { Header = "Jumps to that monitor", IsCheckable = true };
         perMonitor.Click += (_, _) => ChangeConfig(text => ConfigEditor.SetString(text, "general", "workspace_mode", "virtual"));
         jumpsMonitor.Click += (_, _) => ChangeConfig(text => ConfigEditor.SetString(text, "general", "workspace_mode", "monitor_bound"));

@@ -70,7 +70,10 @@ Once the files exist, delete this comment's opening and closing lines to show th
 - **Drag-to-tile**: drag a window by its title bar (or `SUPER`+drag anywhere on it) over
   another tile. A translucent preview shows where it will land: an edge splits that tile on
   that side, the middle swaps the two or adds the window to a stack.
-- **Workspaces**: independent workspaces per monitor plus a scratchpad overlay.
+- **Workspaces are Windows' own virtual desktops**: the ones in Task View. Each desktop
+  keeps its own layout per monitor, and CosmicWin follows whatever Windows does with them
+  (`Win+Ctrl+←/→`, `Win+Tab`, touchpad gestures). `SUPER`+number jumps straight to a
+  desktop. There is also a scratchpad overlay.
 - **Active-window border**, window rules, per-process exclusions.
 - **TOML config with live reload** (no settings GUI), and a small CLI over a per-user named pipe.
 - Elevated windows (Task Manager, admin terminals) are left alone, because Windows does not
@@ -102,8 +105,9 @@ changed in the config file; set one to `""` to hand the combination back to Wind
 | `SUPER + Q` | Close window |
 | `SUPER + T` | Toggle floating |
 | `SUPER + F` | Toggle fullscreen |
-| `SUPER + 1/2/3` | Switch workspace |
-| `SUPER + SHIFT + 1/2/3` | Move window to workspace |
+| `SUPER + 1/2/3` | Go to virtual desktop 1/2/3 (made if it does not exist yet) |
+| `SUPER + SHIFT + 1/2/3` | Take the window to that desktop and go with it |
+| `SUPER + CTRL + ←/→` | Previous / next virtual desktop (this one is Windows' own) |
 | `SUPER + Y` | Auto-tiling on/off for the current workspace |
 | `SUPER + O` | Flip the focused group between side by side and top to bottom |
 | `SUPER + S` | Make the focused tile a stack / dissolve the stack |
@@ -125,6 +129,11 @@ Differences from COSMIC that come from Windows itself:
   not let programs take it over, so only the arrow keys are bound.
 - `SUPER + S` and `SUPER + X` replace Windows Search and the Win+X quick menu. Search is
   still one tap of the Windows key away; the quick menu is a right-click on Start.
+- Workspaces are Windows virtual desktops, so a workspace covers all monitors at once
+  (COSMIC can give each monitor its own), and switching plays Windows' slide animation.
+  Windows has no way for a program to move another program's window between desktops:
+  `SUPER + SHIFT + number` does it by hiding the window for a moment while the desktop
+  changes. A window can always be moved in Task View (`Win+Tab`) as well.
 - `SUPER + R` replaces the Run dialog, which is also in that right-click menu. If you would
   rather keep `Win+R`, pick another resize key under **Settings** in the tray menu
   (`Win+Z` or `Win+J`), or set any key you like in the config file.
@@ -160,13 +169,13 @@ user-folder path, account name and PC name are replaced by placeholders.
 - **First start**: nothing to set up. The windows you have open are tiled, and a
   notification lists the essentials. Starting it a second time just tells you it is
   already running.
-- **Docking and undocking**: a monitor that is plugged in gets its own workspaces; when one
-  is removed its windows move to a remaining monitor.
+- **Docking and undocking**: a monitor that is plugged in gets its own layout on every
+  desktop; when one is removed its windows move to a remaining monitor.
 - **Start at logon**: tick it in the tray menu. It stays set, and follows the folder if you
   move the program.
-- **If it is ever killed** (Task Manager, a crash) while windows are parked on another
-  workspace, start it again: it picks those windows back up, and quitting normally puts
-  every window back.
+- **If it is ever killed** (Task Manager, a crash) while windows are parked on the
+  scratchpad, start it again: it picks those windows back up, and quitting normally puts
+  every window back. Windows on other virtual desktops are simply where Windows keeps them.
 
 ## Getting it
 

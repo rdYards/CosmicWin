@@ -168,7 +168,7 @@ public partial class App : Application
                 config.Exclude.AllowPopupClassNames);
 
             _workspaceManager = new WorkspaceManager(_monitorManager, _windowTracker);
-            _workspaceManager.Initialize(config.General.WorkspaceCount);
+            _workspaceManager.Initialize();
 
             _tilingEngine = new TilingEngine(_monitorManager, _animationEngine);
             _tilingEngine.UpdateLayout(config.Layout.GapsInner, config.Layout.GapsOuter, config.Layout.StackTabHeight);
@@ -184,6 +184,8 @@ public partial class App : Application
             _dispatcher.SetTerminalCommand(config.General.TerminalCommand);
             _dispatcher.SetWorkspaceMode(config.General.WorkspaceMode);
             _dispatcher.SwapMarkChanged += OnSwapMarkChanged;
+            _dispatcher.UserNotice += message => Notify(message);
+            _dispatcher.RequestDesktopSync = QueueDesktopSync;
             _dispatcher.TilingToggled += ws => Notify(ws.TilingEnabled
                 ? "Tiling on for this workspace"
                 : "Tiling off for this workspace: windows float");
@@ -198,11 +200,12 @@ public partial class App : Application
             _workspaceManager.AssignExistingWindows();
 
             _workspaceManager.RetileRequested += Retile;
-            _workspaceManager.WorkspaceSwitched += OnWorkspaceSwitched;
+            _workspaceManager.DesktopChanged += OnDesktopChanged;
 
             _windowTracker.WindowAdded += OnWindowAdded;
             _windowTracker.WindowRemoved += OnWindowRemoved;
             _windowTracker.FocusChanged += OnFocusChanged;
+            _windowTracker.DesktopVisibilityChanged += QueueDesktopSync;
             _windowTracker.WindowRestored += hwnd => RetileWorkspaceOf(hwnd);
             _windowTracker.WindowMinimized += hwnd => RetileWorkspaceOf(hwnd);
             _windowTracker.WindowMoveSizeStart += OnWindowDragStart;
@@ -540,16 +543,39 @@ public partial class App : Application
 
     // ──────────────── Event handlers ────────────────
 
-    private void OnWorkspaceSwitched(int monitorIndex, int workspaceIndex)
+    private DispatcherTimer? _desktopSyncTimer;
+
+    /// <summary>
+    /// Something suggests Windows changed virtual desktops (windows were shown or hidden
+    /// by Windows, focus moved, or CosmicWin pressed a desktop shortcut for the user).
+    /// A switch arrives as a burst of such signs and takes a moment to finish: look once,
+    /// shortly after the last one.
+    /// </summary>
+    private void QueueDesktopSync()
     {
         if (_shuttingDown) return;
-        // A second, non-animated pass after the switch has painted: makes sure windows
-        // parked off-screen by the previous workspace are back in place.
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        if (_desktopSyncTimer == null)
         {
-            var ws = _workspaceManager.GetActiveWorkspace(monitorIndex);
-            if (ws != null) Retile(ws, animate: false);
-        });
+            _desktopSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            _desktopSyncTimer.Tick += (_, _) =>
+            {
+                _desktopSyncTimer!.Stop();
+                if (_shuttingDown) return;
+                Guarded("follow virtual desktops", () => _workspaceManager.SyncDesktops());
+            };
+        }
+        _desktopSyncTimer.Stop();
+        _desktopSyncTimer.Start();
+    }
+
+    private void OnDesktopChanged()
+    {
+        if (_shuttingDown) return;
+        // The layouts of the desktop now in view were retiled already; the border and
+        // the tab strips belong to the desktop that just left.
+        QueueStackTabRefresh();
+        var focused = NativeMethods.GetForegroundWindow();
+        if (focused != IntPtr.Zero) OnFocusChanged(focused);
     }
 
     private void OnWindowAdded(ManagedWindow window)
@@ -582,6 +608,11 @@ public partial class App : Application
 
     private void OnFocusChanged(IntPtr hwnd)
     {
+        // Focus landing on a window of another desktop is how a switch without any
+        // window in view (or by clicking a taskbar button) first shows.
+        var owner = _workspaceManager.FindWorkspaceForWindow(hwnd);
+        if (owner is { IsSpecial: false } && !_workspaceManager.IsActive(owner)) QueueDesktopSync();
+
         _workspaceManager.UpdateFocus(hwnd);
         if (_paused) return;
 

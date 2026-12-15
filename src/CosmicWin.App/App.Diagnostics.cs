@@ -118,7 +118,8 @@ public partial class App
             text.AppendLine($"Paused         {_paused}");
             text.AppendLine($"Start at logon {AutostartManager.IsEnabled()}");
             var general = _configManager.Current.General;
-            text.AppendLine($"Workspace mode {general.WorkspaceMode}, {general.WorkspaceCount} per monitor");
+            text.AppendLine($"Workspace mode {general.WorkspaceMode}");
+            text.AppendLine($"Desktops       {Math.Max(1, CosmicWin.Core.Interop.VirtualDesktops.Order().Count)} Windows virtual desktop(s)");
             return text.ToString();
         });
 

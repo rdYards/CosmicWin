@@ -14,9 +14,9 @@ public static class DefaultConfig
 
 # ─────────────────────── General ───────────────────────
 [general]
-workspace_count  = 3           # Number of virtual workspaces per monitor
 terminal_command = "wt.exe"    # Command to launch terminal (SUPER+RETURN)
-workspace_mode   = "virtual"   # "virtual" = every monitor has its own workspaces 1..N
+workspace_mode   = "virtual"   # "virtual" = workspace N is Windows virtual desktop N (the
+                               # ones in Task View); each desktop keeps its own layout
                                # "monitor_bound" = SUPER+N jumps to monitor N instead
 autostart        = false       # true = always register to start at logon (HKCU Run key,
                                # no admin). The tray icon's "Start at logon" does the
@@ -159,8 +159,6 @@ command  = "https://"
 # Available effects:
 #   float       = true/false   — Force window to float (not tiled)
 #   fullscreen  = true/false   — Open window in fullscreen
-#   workspace   = 2            — Move window to workspace N (1-based)
-#   pin         = true/false   — Pin window on all workspaces
 #   center      = true/false   — Center window on screen
 #   no_anim     = true/false   — Skip open animation
 #   opacity     = 0.9          — Window opacity (0.0-1.0)
@@ -177,12 +175,7 @@ command  = "https://"
 # [[window_rule]]
 # match_title   = "Picture-in-Picture"
 # float         = true
-# pin           = true
 # size          = "480x270"
-#
-# [[window_rule]]
-# match_process = "Spotify"
-# workspace     = 3
 
 # ─────────────────────── Exclusions ───────────────────────
 # Programs and window classes to exclude from tiling/management.

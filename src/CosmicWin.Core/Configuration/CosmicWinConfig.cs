@@ -26,10 +26,10 @@ public sealed class CosmicWinConfig
 
 public sealed class GeneralConfig
 {
-    public int WorkspaceCount { get; init; } = 3;
     public string TerminalCommand { get; init; } = "wt.exe";
     /// <summary>
-    /// Workspace mode: "monitor_bound" (Workspace N = Monitor N, default) or "virtual" (per-monitor virtual desktops).
+    /// What "workspace N" means: "virtual" (default) = Windows virtual desktop N,
+    /// "monitor_bound" = monitor N.
     /// </summary>
     public string WorkspaceMode { get; init; } = "virtual";
     /// <summary>

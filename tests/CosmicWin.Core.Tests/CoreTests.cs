@@ -83,6 +83,58 @@ public class DefaultConfigTests
     }
 }
 
+public class VirtualDesktopTests
+{
+    private static readonly Guid A = new("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid B = new("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid C = new("33333333-3333-3333-3333-333333333333");
+
+    [Fact]
+    public void Desktop_ids_are_read_sixteen_bytes_at_a_time()
+    {
+        var bytes = A.ToByteArray().Concat(B.ToByteArray()).ToArray();
+        Assert.Equal(new[] { A, B }, CosmicWin.Core.Interop.VirtualDesktops.ParseIds(bytes));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(15)]
+    [InlineData(17)]
+    public void A_value_that_is_not_whole_ids_reads_as_no_desktops(int length)
+        => Assert.Empty(CosmicWin.Core.Interop.VirtualDesktops.ParseIds(new byte[length]));
+
+    [Fact]
+    public void A_missing_value_reads_as_no_desktops()
+        => Assert.Empty(CosmicWin.Core.Interop.VirtualDesktops.ParseIds(null));
+
+    [Theory]
+    [InlineData(0, 0, 0, 0)]   // already there
+    [InlineData(0, 2, 2, 0)]   // two to the right
+    [InlineData(2, 0, -2, 0)]  // two to the left
+    [InlineData(1, 3, 0, 1)]   // one past the end: add one (adding switches to it)
+    [InlineData(0, 5, 0, 3)]   // three past the end
+    public void Route_steps_left_or_right_or_adds_desktops_at_the_end(int from, int target, int steps, int create)
+    {
+        var order = new[] { A, B, C };
+        Assert.Equal((steps, create), CosmicWin.Core.Interop.VirtualDesktops.Route(order, order[from], target));
+    }
+
+    [Fact]
+    public void Route_is_unknown_when_the_current_desktop_is_not_in_the_list()
+    {
+        Assert.Null(CosmicWin.Core.Interop.VirtualDesktops.Route(new[] { A, B }, C, 1));
+        Assert.Null(CosmicWin.Core.Interop.VirtualDesktops.Route(new[] { A, B }, A, -1));
+    }
+
+    [Fact]
+    public void With_no_list_the_session_counts_as_one_desktop()
+    {
+        var none = Array.Empty<Guid>();
+        Assert.Equal((0, 0), CosmicWin.Core.Interop.VirtualDesktops.Route(none, Guid.Empty, 0));
+        Assert.Equal((0, 2), CosmicWin.Core.Interop.VirtualDesktops.Route(none, Guid.Empty, 2));
+    }
+}
+
 public class SlimConfigTests
 {
     [Theory]

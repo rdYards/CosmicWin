@@ -110,9 +110,11 @@ public partial class App
             // Workspace assignment
             if (result.Workspace.HasValue)
             {
-                int wsIndex = result.Workspace.Value - 1; // user-facing 1-based → 0-based
-                if (wsIndex >= 0)
-                    _dispatcher.MoveToWorkspace(wsIndex);
+                // Workspaces are Windows virtual desktops now, and sending a new window to
+                // another one would switch the desktop under the user every time the
+                // program opens. The setting is kept readable but does nothing.
+                Logger.Instance.WarnOnce("rule-workspace",
+                    "A window rule sets \"workspace\": this is no longer supported and is ignored (workspaces are Windows virtual desktops).");
             }
 
             // Center on screen

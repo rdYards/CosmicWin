@@ -72,6 +72,8 @@ public sealed class WindowTracker : IDisposable
     private IntPtr _eventHookMoveSizeEnd;
     private IntPtr _eventHookMinimizeEnd;
     private IntPtr _eventHookMinimizeStart;
+    private IntPtr _eventHookCloak;
+    private NativeMethods.WinEventDelegate? _cloakCallback;
     private NativeMethods.WinEventDelegate? _createCallback;
     private NativeMethods.WinEventDelegate? _foregroundCallback;
     private NativeMethods.WinEventDelegate? _destroyCallback;
@@ -113,6 +115,12 @@ public sealed class WindowTracker : IDisposable
 
     /// <summary>Fires on the UI thread when a tracked window is minimized.</summary>
     public event Action<IntPtr>? WindowMinimized;
+
+    /// <summary>
+    /// Windows showed or hid a window without the program asking for it, which is what a
+    /// virtual desktop switch (or a move in Task View) looks like from outside.
+    /// </summary>
+    public event Action? DesktopVisibilityChanged;
 
     public IReadOnlyList<ManagedWindow> Windows
     {
@@ -248,6 +256,7 @@ public sealed class WindowTracker : IDisposable
         _moveSizeEndCallback = OnWinEventMoveSizeEnd;
         _minimizeEndCallback = OnWinEventMinimizeEnd;
         _minimizeStartCallback = OnWinEventMinimizeStart;
+        _cloakCallback = OnWinEventCloak;
 
         _eventHookCreate = NativeMethods.SetWinEventHook(
             NativeMethods.EVENT_OBJECT_CREATE, NativeMethods.EVENT_OBJECT_SHOW,
@@ -282,11 +291,18 @@ public sealed class WindowTracker : IDisposable
             IntPtr.Zero, _minimizeEndCallback,
             0, 0, NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
 
+        // Cloaked / uncloaked: Windows hides and shows windows this way when the user
+        // switches virtual desktops.
+        _eventHookCloak = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_OBJECT_CLOAKED, NativeMethods.EVENT_OBJECT_UNCLOAKED,
+            IntPtr.Zero, _cloakCallback,
+            0, 0, NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+
         var hooks = new (string name, IntPtr handle)[]
         {
             ("create", _eventHookCreate), ("destroy", _eventHookDestroy), ("foreground", _eventHookForeground),
             ("move/size end", _eventHookMoveSizeEnd), ("minimize start", _eventHookMinimizeStart),
-            ("minimize end", _eventHookMinimizeEnd),
+            ("minimize end", _eventHookMinimizeEnd), ("cloak", _eventHookCloak),
         };
         var missing = hooks.Where(h => h.handle == IntPtr.Zero).Select(h => h.name).ToList();
         if (missing.Count == 0)
@@ -752,6 +768,61 @@ public sealed class WindowTracker : IDisposable
         }
     }
 
+    private void OnWinEventCloak(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
+        int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
+    {
+        if (idObject != NativeMethods.OBJID_WINDOW || idChild != NativeMethods.CHILDID_SELF)
+            return;
+
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            try
+            {
+                bool tracked;
+                lock (_lock)
+                    tracked = _windows.ContainsKey(hwnd);
+
+                // A window that was on another desktop when CosmicWin started is first
+                // seen when its desktop comes into view.
+                if (!tracked && eventType == NativeMethods.EVENT_OBJECT_UNCLOAKED && IsManageableWindow(hwnd))
+                {
+                    NativeMethods.GetWindowRect(hwnd, out var rect);
+                    var placement = new NativeMethods.WINDOWPLACEMENT
+                    {
+                        length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.WINDOWPLACEMENT>()
+                    };
+                    NativeMethods.GetWindowPlacement(hwnd, ref placement);
+
+                    var mw = new ManagedWindow
+                    {
+                        Handle = hwnd,
+                        Title = NativeMethods.GetWindowTitle(hwnd),
+                        ClassName = NativeMethods.GetWindowClassName(hwnd),
+                        ProcessName = GetProcessNameForWindow(hwnd),
+                        Bounds = rect,
+                        OriginalBounds = rect,
+                        OriginalPlacement = placement,
+                        IsFloating = IsPopupOrDialog(hwnd),
+                    };
+
+                    lock (_lock)
+                        _windows[hwnd] = mw;
+
+                    Logger.Instance.Debug($"Window came into view with its desktop: {mw}");
+                    WindowAdded?.Invoke(mw);
+                    tracked = true;
+                }
+
+                if (tracked) DesktopVisibilityChanged?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Logger.Instance.Error("Error in OnWinEventCloak dispatcher", ex);
+            }
+        });
+    }
+
     private void OnWinEventMoveSizeEnd(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
         int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
@@ -848,6 +919,7 @@ public sealed class WindowTracker : IDisposable
         if (_eventHookMoveSizeEnd != IntPtr.Zero) NativeMethods.UnhookWinEvent(_eventHookMoveSizeEnd);
         if (_eventHookMinimizeStart != IntPtr.Zero) NativeMethods.UnhookWinEvent(_eventHookMinimizeStart);
         if (_eventHookMinimizeEnd != IntPtr.Zero) NativeMethods.UnhookWinEvent(_eventHookMinimizeEnd);
+        if (_eventHookCloak != IntPtr.Zero) NativeMethods.UnhookWinEvent(_eventHookCloak);
 
         Logger.Instance.Info("Window event hooks removed");
     }

@@ -472,7 +472,14 @@ public sealed class KeyboardHook : IDisposable
     /// Re-inject a Win+key combo via keybd_event so the system handles it normally.
     /// The injected events have LLKHF_INJECTED flag set and will pass through our hook.
     /// </summary>
-    private static void InjectWinCombo(int vk, KeybindParser.Modifiers mods)
+    private static void InjectWinCombo(int vk, KeybindParser.Modifiers mods) => SendWinCombo(vk, mods);
+
+    /// <summary>
+    /// Press a native Windows shortcut (Win + modifiers + key) the way a person would, so
+    /// that Windows carries it out itself. The events are marked as injected and pass
+    /// through this hook untouched.
+    /// </summary>
+    public static void SendWinCombo(int vk, KeybindParser.Modifiers mods)
     {
         // Press Win (extended key flag required for system shortcuts like Win+Space)
         NativeMethods.keybd_event((byte)NativeMethods.VK_LWIN, 0, NativeMethods.KEYEVENTF_EXTENDEDKEY, UIntPtr.Zero);

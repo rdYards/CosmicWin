@@ -204,9 +204,10 @@ public sealed class ConfigManager : IDisposable
         if (!table.TryGetValue("general", out var obj) || obj is not TomlTable t)
             return new GeneralConfig();
 
+        NoteRetired(t, "general", "workspace_count");
+
         return new GeneralConfig
         {
-            WorkspaceCount = GetInt(t, "workspace_count", 3),
             TerminalCommand = GetString(t, "terminal_command", "wt.exe"),
             WorkspaceMode = GetString(t, "workspace_mode", "virtual"),
             Autostart = GetBool(t, "autostart", false),

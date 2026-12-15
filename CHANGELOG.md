@@ -27,12 +27,25 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Changed
 
+- **Breaking:** workspaces are now Windows' own virtual desktops (the ones in Task View)
+  instead of a separate set kept by CosmicWin. Each desktop keeps its own layout per
+  monitor, and CosmicWin follows `Win+Ctrl+Left/Right`, `Win+Tab` and touchpad gestures.
+  `Win+1/2/3` goes to that desktop (adding it if needed) and `Win+Shift+1/2/3` takes the
+  focused window there and goes with it. What is different from before: a workspace now
+  covers all monitors together, switching plays Windows' slide animation, and windows on
+  other desktops are no longer parked off-screen.
 - **Breaking:** `Win+Ctrl+arrows` no longer resizes, and `Win+R` no longer opens Run unless
   the resize key is changed. The old `resize_left`, `resize_right`, `resize_up` and
   `resize_down` settings are ignored; their lines can be deleted from the config file.
   `Win+Ctrl+Left/Right` goes back to Windows, which uses it to switch virtual desktops.
 - The arguments of `[[launch]]` entries are no longer written to the log, and are removed
   from the config copy in a diagnostics export.
+
+### Removed
+
+- `workspace_count` (Windows decides how many desktops there are) and the `workspace`
+  window rule (it would switch desktops under you whenever the program opened). Both are
+  ignored if still present in a config file.
 
 ### Fixed
 

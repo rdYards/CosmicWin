@@ -116,6 +116,8 @@ public static class NativeMethods
     public const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
     public const uint EVENT_SYSTEM_MINIMIZEEND   = 0x0017;
     public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+    public const uint EVENT_OBJECT_CLOAKED     = 0x8017; // e.g. its virtual desktop went out of view
+    public const uint EVENT_OBJECT_UNCLOAKED   = 0x8018;
     public const uint EVENT_OBJECT_NAMECHANGE  = 0x800C;
     public const uint WINEVENT_OUTOFCONTEXT    = 0x0000;
     public const uint WINEVENT_SKIPOWNPROCESS  = 0x0002;
