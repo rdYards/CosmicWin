@@ -10,12 +10,17 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 ### Added
 
 - Arrows on the focused tile while the resize keys are held, like COSMIC: they mark the
-  edges that can move and point out for `Win+R`, in for `Win+Shift+R`.
+  edges that can move and point out for `Win+R`, in for `Win+Shift+R`. They look like
+  Windows' own flyouts, light or dark, tinted with the border colour.
 - Dragging a tile's border or corner with the mouse now resizes it and its neighbours make
   room. Before, the window snapped back to its old size.
 
 ### Changed
 
+- Shrinking with `Win+Shift+R` (and `cosmicwinctl dispatch shrink`) moves the border the way
+  the arrow points: Left now pulls the right border in, instead of pushing the left border
+  to the right.
+- Pressing or releasing `Shift` while `R` stays down switches between growing and shrinking.
 - `Win`+right-drag moves the tile border nearest the pointer, and the border follows the
   pointer exactly instead of in steps.
 
@@ -27,6 +32,9 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 - Grabbing a window's border could be taken for moving the window, which then landed in
   another tile. Clicking a title bar without dragging no longer counts as a drop either.
 - The pointer no longer stands still during `Win`+drag.
+- A `Win`+click could reach the program in front, which then selected things, started its own
+  drag or treated the button as held until another one was pressed. CosmicWin took too long
+  to answer Windows; it now answers at once and does the work afterwards.
 - Closing a window gives its space back to the window it was split from, and a new window
   opens beside the one that had the focus instead of the largest one. Windows that have
   nothing to do with the change keep their size.

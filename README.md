@@ -22,7 +22,7 @@ the COSMIC desktop.
   Tiles live in a tree of rows and columns that can hold any number of windows, with
   configurable gaps. Tiling can be switched off per workspace, and single windows can float.
 - **Resizing**: hold `SUPER+R` and press an arrow to grow the focused window on that side,
-  `SUPER+SHIFT+R` to shrink it; arrows show which edges can move. Or drag a tile's border
+  `SUPER+SHIFT+R` to shrink it from the opposite side; arrows show which edges can move. Or drag a tile's border
   with the mouse.
 - **Stacks**: turn a tile into a stack and the windows in it share the space, with a tab
   strip on top. New windows opened while a stack is focused join it as tabs.
@@ -63,7 +63,7 @@ to give the combination back to Windows.
 | `SUPER + ←/→/↑/↓` | Focus window in direction |
 | `SUPER + SHIFT + ←/→/↑/↓` | Move window through the tiles, then to the next monitor |
 | hold `SUPER + R`, press `←/→/↑/↓` | Grow the focused window on that side |
-| hold `SUPER + SHIFT + R`, press `←/→/↑/↓` | Shrink the focused window on that side |
+| hold `SUPER + SHIFT + R`, press `←/→/↑/↓` | Shrink the focused window: the opposite border moves the way the arrow points |
 | `SUPER + Q` | Close window |
 | `SUPER + T` | Toggle floating |
 | `SUPER + F` | Toggle fullscreen |
