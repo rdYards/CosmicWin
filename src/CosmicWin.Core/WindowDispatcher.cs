@@ -934,7 +934,7 @@ public sealed class WindowDispatcher
             }
 
             Process.Start(psi);
-            Logger.Instance.Debug($"Launched program: {command} {args}".TrimEnd());
+            Logger.Instance.Debug($"Launched program: {command}");
         }
         catch (Exception ex)
         {
