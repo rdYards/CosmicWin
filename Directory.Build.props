@@ -5,4 +5,11 @@
     <!-- NETSDK1188: locale warnings when .NET runs without ICU (WSL dev setup). -->
     <NoWarn>$(NoWarn);NETSDK1188</NoWarn>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- The one place the version lives. The release workflow checks that a tag vX.Y.Z or
+         vX.Y.Z-pre.N matches the X.Y.Z here and builds with -p:Version=<tag version>. -->
+    <Version Condition="'$(Version)' == ''">2.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
 </Project>

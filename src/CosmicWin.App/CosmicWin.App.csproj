@@ -13,9 +13,6 @@
     <AssemblyName>CosmicWin</AssemblyName>
 
     <!-- Assembly metadata -->
-    <AssemblyVersion>2.0.0.0</AssemblyVersion>
-    <FileVersion>2.0.0.0</FileVersion>
-    <InformationalVersion>2.0.0</InformationalVersion>
     <Company>CosmicWin</Company>
     <Product>CosmicWin</Product>
     <Authors>CosmicWin Contributors</Authors>

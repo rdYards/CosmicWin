@@ -7,8 +7,6 @@
     <RootNamespace>CosmicWin.Core</RootNamespace>
 
     <!-- Assembly metadata -->
-    <AssemblyVersion>2.0.0.0</AssemblyVersion>
-    <FileVersion>2.0.0.0</FileVersion>
     <Company>CosmicWin</Company>
     <Product>CosmicWin</Product>
     <Description>CosmicWin Core â€” tiling engine and system services</Description>
