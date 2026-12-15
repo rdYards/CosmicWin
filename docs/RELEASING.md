@@ -50,8 +50,11 @@ so anyone can check it was built by this workflow from this repository:
 
 The release is created as a draft with all assets, then published. A pre-release is marked
 as such and does not become "Latest". If a step fails, the unfinished draft is removed.
-The build job also installs and uninstalls the installer silently on the runner and fails
-if it wrote anything machine-wide.
+The build job also installs and uninstalls the installer silently on the runner, in both
+of its modes: per-user, which fails the build if it wrote anything machine-wide, and the
+machine-wide mode for IT deployment (`/ALLUSERS` from an elevated process, see
+[MANAGED-MACHINES.md](MANAGED-MACHINES.md)), which fails it if the installing account's
+HKCU was touched.
 
 ## How the pipeline is protected
 
