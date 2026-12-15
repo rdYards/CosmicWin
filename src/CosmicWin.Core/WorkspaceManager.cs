@@ -3,12 +3,18 @@ using CosmicWin.Core.Interop;
 namespace CosmicWin.Core;
 
 /// <summary>
-/// Represents a single virtual workspace on a monitor.
+/// One tiling layout: the windows of one monitor on one Windows virtual desktop
+/// (or a monitor's scratchpad).
 /// </summary>
 public class Workspace
 {
+    /// <summary>A small number for logs and lookups; desktops are numbered as CosmicWin meets them.</summary>
     public int Id { get; init; }
     public int MonitorIndex { get; init; }
+
+    /// <summary>The Windows virtual desktop this layout belongs to (empty when Windows does not say).</summary>
+    public Guid DesktopId { get; init; }
+
     public List<ManagedWindow> Windows { get; } = new();
     public ManagedWindow? FocusedWindow { get; set; }
 
@@ -29,21 +35,23 @@ public class Workspace
 }
 
 /// <summary>
-/// Manages virtual workspaces per monitor. Each monitor has N independent workspaces.
-/// Handles workspace switching, window assignment, and cross-workspace/monitor moves.
+/// Keeps one <see cref="Workspace"/> per (Windows virtual desktop, monitor). Windows owns
+/// the desktops: it switches between them and shows and hides their windows. This class
+/// only follows along, so the layout in view is always the one of the desktop in view.
+/// The scratchpad is the one thing CosmicWin still parks itself.
 /// </summary>
 public sealed class WorkspaceManager
 {
     private readonly MonitorManager _monitorManager;
     private readonly WindowTracker _windowTracker;
-    private readonly Dictionary<int, Workspace[]> _monitorWorkspaces = new(); // monitorIndex -> Workspace[]
-    private readonly Dictionary<int, int> _activeWorkspaceIndex = new(); // monitorIndex -> active ws index
+    private readonly Dictionary<(Guid Desktop, int Monitor), Workspace> _workspaces = new();
+    private readonly Dictionary<Guid, int> _desktopNumbers = new(); // desktop -> Workspace.Id
     private readonly Dictionary<int, Workspace> _specialWorkspaces = new(); // monitorIndex -> Special Workspace
     private readonly Dictionary<int, bool> _specialWorkspaceVisible = new(); // monitorIndex -> is special ws visible
-    private int _workspaceCount;
+    private Guid _current;
 
-    /// <summary>Fired when the active workspace changes on any monitor.</summary>
-    public event Action<int, int>? WorkspaceSwitched; // monitorIndex, newWorkspaceId
+    /// <summary>Fired after Windows switched to another virtual desktop.</summary>
+    public event Action? DesktopChanged;
 
     /// <summary>Fired when windows need to be retiled on a workspace.</summary>
     public event Action<Workspace>? RetileRequested;
@@ -54,108 +62,110 @@ public sealed class WorkspaceManager
         _windowTracker = windowTracker;
     }
 
-    /// <summary>
-    /// Initialize workspaces for all monitors.
-    /// </summary>
-    public void Initialize(int workspaceCount = 3)
+    /// <summary>The Windows virtual desktop in view (empty when Windows does not say).</summary>
+    public Guid CurrentDesktop => _current;
+
+    /// <summary>Forget every layout and find out which desktop is in view.</summary>
+    public void Initialize()
     {
-        _workspaceCount = workspaceCount;
-        _monitorWorkspaces.Clear();
-        _activeWorkspaceIndex.Clear();
-
-        foreach (var mon in _monitorManager.Monitors)
-        {
-            var workspaces = new Workspace[workspaceCount];
-            for (int i = 0; i < workspaceCount; i++)
-            {
-                workspaces[i] = new Workspace
-                {
-                    Id = i,
-                    MonitorIndex = mon.Index,
-                };
-            }
-            _monitorWorkspaces[mon.Index] = workspaces;
-            _activeWorkspaceIndex[mon.Index] = 0;
-        }
-
-        Logger.Instance.Info($"Initialized {workspaceCount} workspaces per monitor ({_monitorManager.Count} monitors)");
+        _workspaces.Clear();
+        _desktopNumbers.Clear();
+        _current = DetectCurrentDesktop() ?? Guid.Empty;
+        Logger.Instance.Info($"Workspaces follow Windows virtual desktops ({_monitorManager.Count} monitors, " +
+                             $"{Math.Max(1, VirtualDesktops.Order().Count)} desktop(s))");
     }
 
     /// <summary>
-    /// Assign existing tracked windows to workspace 0 of their respective monitors.
+    /// The desktop in view. A tracked window that Windows says is on the current desktop
+    /// is the best witness; on an empty desktop Explorer's own record is used.
     /// </summary>
+    private Guid? DetectCurrentDesktop()
+    {
+        var order = VirtualDesktops.Order();
+        foreach (var w in _windowTracker.Windows)
+        {
+            if (VirtualDesktops.IsOnCurrent(w.Handle) != true) continue;
+            if (VirtualDesktops.DesktopOf(w.Handle) is not { } id) continue;
+            // A window shown on all desktops reports an id that is no desktop's.
+            if (order.Count > 0 && !order.Contains(id)) continue;
+            return id;
+        }
+        return VirtualDesktops.CurrentFromRegistry();
+    }
+
+    private Workspace GetOrCreate(Guid desktop, int monitorIndex)
+    {
+        if (_workspaces.TryGetValue((desktop, monitorIndex), out var ws)) return ws;
+
+        if (!_desktopNumbers.TryGetValue(desktop, out int number))
+        {
+            number = _desktopNumbers.Count;
+            _desktopNumbers[desktop] = number;
+        }
+        ws = new Workspace { Id = number, MonitorIndex = monitorIndex, DesktopId = desktop };
+        _workspaces[(desktop, monitorIndex)] = ws;
+        return ws;
+    }
+
+    /// <summary>True if this workspace is the one showing on its monitor right now.</summary>
+    public bool IsActive(Workspace ws) =>
+        ws.IsSpecial ? IsSpecialWorkspaceVisible(ws.MonitorIndex) : ws.DesktopId == _current;
+
+    private void Detach(Workspace ws, ManagedWindow w)
+    {
+        ws.Windows.Remove(w);
+        if (ws.FocusedWindow == w) ws.FocusedWindow = ws.Windows.LastOrDefault();
+    }
+
     /// <summary>
     /// Bring the workspaces in line with the monitors that are connected now (docking,
-    /// undocking, a projector). A new monitor gets its own set of workspaces. The windows
-    /// of a monitor that went away move to the same-numbered workspace of a remaining one,
-    /// so nothing is left on a screen that no longer exists.
+    /// undocking, a projector). The windows of a monitor that went away move to a remaining
+    /// one on the same desktop, so nothing is left on a screen that no longer exists.
     /// </summary>
     public void ReconcileMonitors()
     {
         var live = _monitorManager.Monitors.Select(m => m.Index).ToHashSet();
-        if (live.Count == 0 || _workspaceCount == 0) return;
+        if (live.Count == 0) return;
+        int fallback = live.Min();
 
-        foreach (int index in live)
+        foreach (var from in _workspaces.Values.Where(ws => !live.Contains(ws.MonitorIndex)).ToList())
         {
-            if (_monitorWorkspaces.ContainsKey(index)) continue;
-            var workspaces = new Workspace[_workspaceCount];
-            for (int i = 0; i < _workspaceCount; i++)
-                workspaces[i] = new Workspace { Id = i, MonitorIndex = index };
-            _monitorWorkspaces[index] = workspaces;
-            _activeWorkspaceIndex[index] = 0;
-            Logger.Instance.Info($"Monitor {index} connected: workspaces created");
+            var to = GetOrCreate(from.DesktopId, fallback);
+            foreach (var w in from.Windows)
+            {
+                w.MonitorIndex = fallback;
+                to.Windows.Add(w);
+            }
+            if (from.Windows.Count > 0)
+                Logger.Instance.Info($"Monitor {from.MonitorIndex} disconnected: {from.Windows.Count} window(s) moved to monitor {fallback}");
+            _workspaces.Remove((from.DesktopId, from.MonitorIndex));
         }
 
-        int fallback = live.Min();
-        foreach (int gone in _monitorWorkspaces.Keys.Where(k => !live.Contains(k)).ToList())
+        foreach (int gone in _specialWorkspaces.Keys.Where(k => !live.Contains(k)).ToList())
         {
-            var from = _monitorWorkspaces[gone];
-            var to = _monitorWorkspaces[fallback];
-            int moved = 0;
-            for (int i = 0; i < from.Length && i < to.Length; i++)
-            {
-                foreach (var w in from[i].Windows)
-                {
-                    w.MonitorIndex = fallback;
-                    to[i].Windows.Add(w);
-                    moved++;
-                }
-                from[i].Windows.Clear();
-                from[i].Layout.Clear();
-            }
-
-            if (_specialWorkspaces.Remove(gone, out var special) && special.Windows.Count > 0)
-            {
-                var target = GetSpecialWorkspace(fallback);
-                foreach (var w in special.Windows)
-                {
-                    w.MonitorIndex = fallback;
-                    target.Windows.Add(w);
-                    moved++;
-                }
-            }
-
-            _monitorWorkspaces.Remove(gone);
-            _activeWorkspaceIndex.Remove(gone);
+            _specialWorkspaces.Remove(gone, out var special);
             _specialWorkspaceVisible.Remove(gone);
-            Logger.Instance.Info($"Monitor {gone} disconnected: {moved} window(s) moved to monitor {fallback}");
+            if (special == null || special.Windows.Count == 0) continue;
+            var target = GetSpecialWorkspace(fallback);
+            foreach (var w in special.Windows)
+            {
+                w.MonitorIndex = fallback;
+                target.Windows.Add(w);
+            }
         }
 
         // Windows rearranges visible windows itself when the monitor layout changes, and
         // monitor numbers can shift. Visible windows follow the monitor they are on now.
-        foreach (var (monIdx, workspaces) in _monitorWorkspaces.ToList())
+        foreach (var active in _workspaces.Values.Where(ws => ws.DesktopId == _current).ToList())
         {
-            var active = workspaces[GetActiveWorkspaceIndex(monIdx)];
             foreach (var w in active.Windows.ToList())
             {
                 if (!NativeMethods.IsWindow(w.Handle)) continue;
                 var mon = _monitorManager.GetMonitorForWindow(w.Handle);
-                if (mon == null || mon.Index == monIdx) continue;
-                var target = GetActiveWorkspace(mon.Index);
-                if (target == null) continue;
+                if (mon == null || mon.Index == active.MonitorIndex) continue;
 
-                active.Windows.Remove(w);
-                if (active.FocusedWindow == w) active.FocusedWindow = active.Windows.LastOrDefault();
+                var target = GetOrCreate(_current, mon.Index);
+                Detach(active, w);
                 w.MonitorIndex = mon.Index;
                 w.WorkspaceId = target.Id;
                 target.Windows.Add(w);
@@ -163,133 +173,62 @@ public sealed class WorkspaceManager
         }
     }
 
+    /// <summary>Put the windows found at startup on the workspace of their monitor and desktop.</summary>
     public void AssignExistingWindows()
     {
+        if (DetectCurrentDesktop() is { } now) _current = now;
+
         foreach (var w in _windowTracker.Windows)
         {
             var mon = _monitorManager.GetMonitorForWindow(w.Handle);
             int monIdx = mon?.Index ?? 0;
+            var ws = GetOrCreate(VirtualDesktops.DesktopOf(w.Handle) ?? _current, monIdx);
             w.MonitorIndex = monIdx;
-            w.WorkspaceId = 0;
-
-            var ws = GetWorkspace(monIdx, 0);
-            if (ws != null && !ws.Windows.Contains(w))
-            {
-                ws.Windows.Add(w);
-            }
+            w.WorkspaceId = ws.Id;
+            if (!ws.Windows.Contains(w)) ws.Windows.Add(w);
         }
 
         Logger.Instance.Info("Assigned existing windows to workspaces");
     }
 
     /// <summary>
-    /// Get the workspace object for a given monitor and workspace index.
+    /// The workspace on a monitor with the given number (see <see cref="Workspace.Id"/>).
     /// </summary>
-    public Workspace? GetWorkspace(int monitorIndex, int workspaceIndex)
-    {
-        if (_monitorWorkspaces.TryGetValue(monitorIndex, out var workspaces) &&
-            workspaceIndex >= 0 && workspaceIndex < workspaces.Length)
-            return workspaces[workspaceIndex];
-        return null;
-    }
+    public Workspace? GetWorkspace(int monitorIndex, int workspaceId) =>
+        _workspaces.Values.FirstOrDefault(ws => ws.MonitorIndex == monitorIndex && ws.Id == workspaceId);
 
     /// <summary>
-    /// Get the active workspace for a given monitor.
+    /// The workspace showing on a monitor: the one of the desktop in view.
     /// </summary>
-    public Workspace? GetActiveWorkspace(int monitorIndex)
-    {
-        if (_activeWorkspaceIndex.TryGetValue(monitorIndex, out var wsIndex))
-            return GetWorkspace(monitorIndex, wsIndex);
-        return null;
-    }
+    public Workspace? GetActiveWorkspace(int monitorIndex) =>
+        _monitorManager.GetByIndex(monitorIndex) == null ? null : GetOrCreate(_current, monitorIndex);
 
     /// <summary>
-    /// Get the active workspace index for a monitor.
-    /// </summary>
-    public int GetActiveWorkspaceIndex(int monitorIndex)
-    {
-        return _activeWorkspaceIndex.TryGetValue(monitorIndex, out var idx) ? idx : 0;
-    }
-
-    /// <summary>
-    /// Switch to a different workspace on a monitor (virtual mode).
-    /// Moves old workspace windows off-screen and restores new workspace windows.
-    /// Does NOT use SW_HIDE to avoid apps misbehaving/closing.
-    /// </summary>
-    public void SwitchWorkspace(int monitorIndex, int workspaceIndex)
-    {
-        if (workspaceIndex < 0 || workspaceIndex >= _workspaceCount) return;
-        if (!_activeWorkspaceIndex.TryGetValue(monitorIndex, out var currentIdx)) return;
-        if (currentIdx == workspaceIndex) return; // Already on this workspace
-
-        var oldWs = GetWorkspace(monitorIndex, currentIdx);
-        var newWs = GetWorkspace(monitorIndex, workspaceIndex);
-        if (oldWs == null || newWs == null) return;
-
-        // Move old workspace windows off-screen (preserves window state, no close risk)
-        foreach (var w in oldWs.Windows)
-        {
-            if (!w.IsMinimized && NativeMethods.IsWindow(w.Handle))
-            {
-                // Save current bounds before moving off-screen
-                NativeMethods.GetWindowRect(w.Handle, out var rect);
-                w.Bounds = rect;
-                NativeMethods.SetWindowPosChecked(w.Handle, IntPtr.Zero,
-                    -32000, -32000, rect.Width, rect.Height,
-                    NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING, "park workspace");
-            }
-        }
-
-        _activeWorkspaceIndex[monitorIndex] = workspaceIndex;
-
-        // Restore any windows that were hidden via SW_HIDE (e.g. by MoveWindowToWorkspace).
-        // Off-screen windows (-32000) are already visible and will be repositioned by TileWorkspace.
-        // Windows hidden via SW_HIDE must be explicitly shown first, otherwise TileWorkspace
-        // positions them correctly but they remain invisible.
-        foreach (var w in newWs.Windows)
-        {
-            if (!w.IsMinimized && NativeMethods.IsWindow(w.Handle)
-                && !NativeMethods.IsWindowVisible(w.Handle))
-            {
-                NativeMethods.ShowWindow(w.Handle, NativeMethods.SW_SHOWNOACTIVATE);
-            }
-        }
-
-        // Retile the new workspace (positions all windows on-screen via SWP_SHOWWINDOW)
-        RetileRequested?.Invoke(newWs);
-
-        // Focus the last focused window on the new workspace
-        if (newWs.FocusedWindow != null && NativeMethods.IsWindow(newWs.FocusedWindow.Handle))
-        {
-            NativeMethods.ForceForegroundWindow(newWs.FocusedWindow.Handle);
-        }
-        else if (newWs.Windows.Count > 0)
-        {
-            NativeMethods.ForceForegroundWindow(newWs.Windows[0].Handle);
-        }
-
-        Logger.Instance.Info($"Switched monitor {monitorIndex} to workspace {workspaceIndex}");
-        WorkspaceSwitched?.Invoke(monitorIndex, workspaceIndex);
-    }
-
-    /// <summary>
-    /// Add a window to the active workspace of its monitor.
+    /// Add a new window to the workspace of its monitor, on the desktop Windows put it on.
     /// </summary>
     public void AddWindowToActiveWorkspace(ManagedWindow window)
     {
         var mon = _monitorManager.GetMonitorForWindow(window.Handle);
         int monIdx = mon?.Index ?? 0;
-        int wsIdx = GetActiveWorkspaceIndex(monIdx);
 
+        var desktop = VirtualDesktops.DesktopOf(window.Handle);
+        // A window Windows says is in view, on a desktop we did not think we were on:
+        // the switch happened without a sign (both desktops were empty). Catch up.
+        if (desktop is { } id && id != _current && VirtualDesktops.IsOnCurrent(window.Handle) == true)
+        {
+            var order = VirtualDesktops.Order();
+            if (order.Count == 0 || order.Contains(id)) _current = id;
+        }
+
+        var ws = GetOrCreate(desktop ?? _current, monIdx);
         window.MonitorIndex = monIdx;
-        window.WorkspaceId = wsIdx;
+        window.WorkspaceId = ws.Id;
 
-        var ws = GetWorkspace(monIdx, wsIdx);
-        if (ws != null && !ws.Windows.Contains(window))
+        if (!ws.Windows.Contains(window))
         {
             ws.Windows.Add(window);
             ws.FocusedWindow = window;
-            RetileRequested?.Invoke(ws);
+            if (IsActive(ws)) RetileRequested?.Invoke(ws);
         }
     }
 
@@ -298,127 +237,79 @@ public sealed class WorkspaceManager
     /// </summary>
     public void RemoveWindow(IntPtr hwnd)
     {
-        foreach (var (monIdx, workspaces) in _monitorWorkspaces)
-        {
-            foreach (var ws in workspaces)
-            {
-                var w = ws.Windows.FirstOrDefault(w => w.Handle == hwnd);
-                if (w != null)
-                {
-                    ws.Windows.Remove(w);
-                    if (ws.FocusedWindow?.Handle == hwnd)
-                        ws.FocusedWindow = ws.Windows.LastOrDefault();
+        var ws = FindWorkspaceForWindow(hwnd);
+        var w = ws?.Windows.FirstOrDefault(w => w.Handle == hwnd);
+        if (ws == null || w == null) return;
 
-                    // Only retile if this is the active workspace
-                    if (GetActiveWorkspaceIndex(monIdx) == ws.Id)
-                        RetileRequested?.Invoke(ws);
-
-                    return;
-                }
-            }
-        }
-
-        foreach (var (monIdx, specialWs) in _specialWorkspaces)
-        {
-            var w = specialWs.Windows.FirstOrDefault(w => w.Handle == hwnd);
-            if (w != null)
-            {
-                specialWs.Windows.Remove(w);
-                if (specialWs.FocusedWindow?.Handle == hwnd)
-                    specialWs.FocusedWindow = specialWs.Windows.LastOrDefault();
-
-                if (IsSpecialWorkspaceVisible(monIdx))
-                    RetileRequested?.Invoke(specialWs);
-
-                return;
-            }
-        }
+        Detach(ws, w);
+        if (IsActive(ws)) RetileRequested?.Invoke(ws);
     }
 
     /// <summary>
-    /// Returns the workspace (on any monitor) that currently contains <paramref name="hwnd"/>,
-    /// or <c>null</c> if the window is not tracked.
+    /// Returns the workspace (on any monitor and desktop) that currently contains
+    /// <paramref name="hwnd"/>, or <c>null</c> if the window is not tracked.
     /// </summary>
     public Workspace? FindWorkspaceForWindow(IntPtr hwnd)
     {
-        foreach (var (_, workspaces) in _monitorWorkspaces)
-        {
-            foreach (var ws in workspaces)
-            {
-                if (ws.Windows.Any(w => w.Handle == hwnd))
-                    return ws;
-            }
-        }
+        foreach (var ws in _workspaces.Values)
+            if (ws.Windows.Any(w => w.Handle == hwnd)) return ws;
 
         foreach (var specialWs in _specialWorkspaces.Values)
-        {
-            if (specialWs.Windows.Any(w => w.Handle == hwnd))
-                return specialWs;
-        }
+            if (specialWs.Windows.Any(w => w.Handle == hwnd)) return specialWs;
 
         return null;
     }
 
     /// <summary>
-    /// Move a window to a different workspace.
+    /// Catch up with Windows after something about virtual desktops may have changed (a
+    /// window was shown or hidden by a desktop switch, or moved in Task View). Windows that
+    /// are now on another desktop move to that desktop's layout, and if the desktop in view
+    /// changed, its layouts become the active ones.
     /// </summary>
-    public void MoveWindowToWorkspace(IntPtr hwnd, int targetWorkspaceIndex)
+    public void SyncDesktops()
     {
-        if (targetWorkspaceIndex < 0 || targetWorkspaceIndex >= _workspaceCount) return;
+        var dirty = new HashSet<Workspace>();
 
-        ManagedWindow? window = null;
-        Workspace? sourceWs = null;
-        int sourceMonitor = 0;
-
-        // Find the window
-        foreach (var (monIdx, workspaces) in _monitorWorkspaces)
+        foreach (var ws in _workspaces.Values.ToList())
         {
-            foreach (var ws in workspaces)
+            foreach (var w in ws.Windows.ToList())
             {
-                var w = ws.Windows.FirstOrDefault(w => w.Handle == hwnd);
-                if (w != null)
-                {
-                    window = w;
-                    sourceWs = ws;
-                    sourceMonitor = monIdx;
-                    break;
-                }
+                if (!NativeMethods.IsWindow(w.Handle)) continue;
+                if (VirtualDesktops.DesktopOf(w.Handle) is not { } id || id == ws.DesktopId) continue;
+
+                var target = GetOrCreate(id, ws.MonitorIndex);
+                Detach(ws, w);
+                w.WorkspaceId = target.Id;
+                target.Windows.Add(w);
+                dirty.Add(ws);
+                dirty.Add(target);
+                Logger.Instance.Debug($"Window {w.Handle} ({w.ProcessName}) is now on desktop {target.Id + 1}");
             }
-            if (window != null) break;
         }
 
-        if (window == null || sourceWs == null) return;
+        bool switched = DetectCurrentDesktop() is { } now && now != _current && Adopt(now);
 
-        var targetWs = GetWorkspace(sourceMonitor, targetWorkspaceIndex);
-        if (targetWs == null || targetWs == sourceWs) return;
-
-        // Move window
-        sourceWs.Windows.Remove(window);
-        if (sourceWs.FocusedWindow?.Handle == hwnd)
-            sourceWs.FocusedWindow = sourceWs.Windows.LastOrDefault();
-
-        window.WorkspaceId = targetWorkspaceIndex;
-        targetWs.Windows.Add(window);
-
-        // If moving to a non-active workspace, move off-screen (same as SwitchWorkspace).
-        // SW_HIDE is intentionally avoided — some apps misbehave when hidden
-        // (lose focus state, drop cached resources, etc.).
-        // The window is restored to the correct position when the workspace is switched to.
-        if (GetActiveWorkspaceIndex(sourceMonitor) != targetWorkspaceIndex)
+        // Layouts of desktops that were removed (Windows moved their windows already).
+        var order = VirtualDesktops.Order();
+        if (order.Count > 0)
         {
-            NativeMethods.GetWindowRect(hwnd, out var offRect);
-            NativeMethods.SetWindowPosChecked(hwnd, IntPtr.Zero,
-                -32000, -32000, offRect.Width, offRect.Height,
-                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING, "park moved window");
+            foreach (var ws in _workspaces.Values.Where(ws =>
+                         ws.DesktopId != _current && ws.Windows.Count == 0 && !order.Contains(ws.DesktopId)).ToList())
+                _workspaces.Remove((ws.DesktopId, ws.MonitorIndex));
         }
 
-        // Retile both workspaces if they're active
-        if (GetActiveWorkspaceIndex(sourceMonitor) == sourceWs.Id)
-            RetileRequested?.Invoke(sourceWs);
-        if (GetActiveWorkspaceIndex(sourceMonitor) == targetWs.Id)
-            RetileRequested?.Invoke(targetWs);
+        foreach (var ws in switched ? _workspaces.Values.Where(IsActive).ToList() : dirty.Where(IsActive).ToList())
+            RetileRequested?.Invoke(ws);
 
-        Logger.Instance.Info($"Moved window {hwnd} to workspace {targetWorkspaceIndex}");
+        if (switched) DesktopChanged?.Invoke();
+    }
+
+    private bool Adopt(Guid desktop)
+    {
+        _current = desktop;
+        int number = GetOrCreate(desktop, _monitorManager.Monitors.FirstOrDefault()?.Index ?? 0).Id;
+        Logger.Instance.Info($"Windows switched to virtual desktop {number + 1}");
+        return true;
     }
 
     /// <summary>
@@ -426,52 +317,24 @@ public sealed class WorkspaceManager
     /// </summary>
     public void MoveWindowToMonitor(IntPtr hwnd, int targetMonitorIndex, bool fireRetile = true)
     {
-        var targetMon = _monitorManager.GetByIndex(targetMonitorIndex);
-        if (targetMon == null) return;
+        if (_monitorManager.GetByIndex(targetMonitorIndex) == null) return;
 
-        ManagedWindow? window = null;
-        Workspace? sourceWs = null;
-
-        // Find the window
-        foreach (var (monIdx, workspaces) in _monitorWorkspaces)
-        {
-            foreach (var ws in workspaces)
-            {
-                var w = ws.Windows.FirstOrDefault(w => w.Handle == hwnd);
-                if (w != null)
-                {
-                    window = w;
-                    sourceWs = ws;
-                    break;
-                }
-            }
-            if (window != null) break;
-        }
-
+        var sourceWs = _workspaces.Values.FirstOrDefault(ws => ws.Windows.Any(w => w.Handle == hwnd));
+        var window = sourceWs?.Windows.FirstOrDefault(w => w.Handle == hwnd);
         if (window == null || sourceWs == null) return;
         if (window.MonitorIndex == targetMonitorIndex) return;
 
-        int targetWsIdx = GetActiveWorkspaceIndex(targetMonitorIndex);
-        var targetWs = GetWorkspace(targetMonitorIndex, targetWsIdx);
-        if (targetWs == null) return;
+        var targetWs = GetOrCreate(sourceWs.DesktopId, targetMonitorIndex);
 
-        // Remove from source
-        sourceWs.Windows.Remove(window);
-        if (sourceWs.FocusedWindow?.Handle == hwnd)
-            sourceWs.FocusedWindow = sourceWs.Windows.LastOrDefault();
-
-        // Add to target
+        Detach(sourceWs, window);
         window.MonitorIndex = targetMonitorIndex;
-        window.WorkspaceId = targetWsIdx;
+        window.WorkspaceId = targetWs.Id;
         targetWs.Windows.Add(window);
         targetWs.FocusedWindow = window;
 
-        // Retile both
-        int sourceMonIdx = sourceWs.MonitorIndex;
         if (fireRetile)
         {
-            if (GetActiveWorkspaceIndex(sourceMonIdx) == sourceWs.Id)
-                RetileRequested?.Invoke(sourceWs);
+            if (IsActive(sourceWs)) RetileRequested?.Invoke(sourceWs);
             RetileRequested?.Invoke(targetWs);
         }
 
@@ -479,32 +342,13 @@ public sealed class WorkspaceManager
     }
 
     /// <summary>
-    /// Update the focused window for the active workspace of the appropriate monitor.
+    /// Update the focused window of the workspace that holds it.
     /// </summary>
     public void UpdateFocus(IntPtr hwnd)
     {
-        foreach (var (monIdx, workspaces) in _monitorWorkspaces)
-        {
-            var activeWs = GetActiveWorkspace(monIdx);
-            if (activeWs == null) continue;
-
-            var w = activeWs.Windows.FirstOrDefault(w => w.Handle == hwnd);
-            if (w != null)
-            {
-                activeWs.FocusedWindow = w;
-                return;
-            }
-        }
-
-        foreach (var specialWs in _specialWorkspaces.Values)
-        {
-            var w = specialWs.Windows.FirstOrDefault(w => w.Handle == hwnd);
-            if (w != null)
-            {
-                specialWs.FocusedWindow = w;
-                return;
-            }
-        }
+        var ws = FindWorkspaceForWindow(hwnd);
+        var w = ws?.Windows.FirstOrDefault(w => w.Handle == hwnd);
+        if (ws != null && w != null) ws.FocusedWindow = w;
     }
 
     /// <summary>

@@ -68,6 +68,13 @@ public sealed class KeyboardHook : IDisposable
     private readonly Dictionary<(KeybindParser.Modifiers, int), long> _lastRepeatTick = new();
     private const long RepeatIntervalMs = 60;
 
+    // Hold modes: while the trigger combo's key stays physically down, a second set of keys
+    // runs the mode's actions (hold Super+R and press arrows to resize).
+    private sealed record HoldMode(IReadOnlyDictionary<int, Action> Keys);
+    private readonly Dictionary<(KeybindParser.Modifiers, int), HoldMode> _holdModes = new();
+    private HoldMode? _activeMode;
+    private int _activeModeVk;
+
     public bool IsInstalled => _hookId != IntPtr.Zero;
 
     public KeyboardHook()
@@ -147,7 +154,7 @@ public sealed class KeyboardHook : IDisposable
         }
 
         var key = (kb.Value.Mods, kb.Value.VirtualKey);
-        if (_keybindActions.ContainsKey(key))
+        if (_keybindActions.ContainsKey(key) || _holdModes.ContainsKey(key))
         {
             Logger.Instance.Warn($"Keybind conflict: '{keybindStr}' is already registered. Skipping.");
             return;
@@ -190,7 +197,7 @@ public sealed class KeyboardHook : IDisposable
         }
 
         var key = (kb.Value.Mods, kb.Value.VirtualKey);
-        if (_keybindActions.ContainsKey(key))
+        if (_keybindActions.ContainsKey(key) || _holdModes.ContainsKey(key))
         {
             Logger.Instance.Warn($"Keybind conflict: '{keybindStr}' already registered. Skipping.");
             return;
@@ -199,6 +206,39 @@ public sealed class KeyboardHook : IDisposable
         _keybindActions[key] = Traced(keybindStr, actionName, action);
         _repeatableKeys.Add(key);
         Logger.Instance.Debug($"Registered repeatable keybind: {keybindStr} → {ShortName(actionName)}");
+    }
+
+    /// <summary>
+    /// Register a hold mode: while the key of <paramref name="keybindStr"/> is held down,
+    /// each key in <paramref name="keys"/> (virtual key → action) runs its action, again
+    /// and again while that key is held. The trigger combo itself does nothing and is kept
+    /// from Windows; the mode ends when the trigger key or the Win key is released.
+    /// An empty <paramref name="keybindStr"/> registers nothing, so the combo stays with Windows.
+    /// </summary>
+    public void RegisterHoldMode(string keybindStr, string modeName, IReadOnlyDictionary<int, Action> keys)
+    {
+        if (string.IsNullOrWhiteSpace(keybindStr)) return;
+
+        var kb = KeybindParser.TryParse(keybindStr);
+        if (kb is null)
+        {
+            Logger.Instance.Warn($"Failed to parse hold keybind: '{keybindStr}'");
+            return;
+        }
+
+        var key = (kb.Value.Mods, kb.Value.VirtualKey);
+        if (_keybindActions.ContainsKey(key) || _holdModes.ContainsKey(key))
+        {
+            Logger.Instance.Warn($"Keybind conflict: '{keybindStr}' already registered. Skipping.");
+            return;
+        }
+
+        var traced = new Dictionary<int, Action>();
+        foreach (var (vk, action) in keys)
+            traced[vk] = Traced($"{keybindStr} (held) + key 0x{vk:X2}", modeName, action);
+
+        _holdModes[key] = new HoldMode(traced);
+        Logger.Instance.Debug($"Registered hold keybind: {keybindStr} → {modeName}");
     }
 
     /// <summary>
@@ -211,6 +251,8 @@ public sealed class KeyboardHook : IDisposable
         _heldCombos.Clear();
         _repeatableKeys.Clear();
         _lastRepeatTick.Clear();
+        _holdModes.Clear();
+        _activeMode = null;
         Logger.Instance.Debug("Cleared all keybind registrations");
     }
 
@@ -276,6 +318,7 @@ public sealed class KeyboardHook : IDisposable
                         bool wasTap = _winDown && !_winChordUsed;
                         _winDown = false;
                         _heldCombos.Clear(); // All Super+X combos are now invalid
+                        _activeMode = null;
                         if (wasTap) InjectWinTap(vk); // plain tap: let Windows open the Start menu
                         return (IntPtr)1;
                     }
@@ -303,11 +346,38 @@ public sealed class KeyboardHook : IDisposable
                         Logger.Instance.Debug("Stale Win key state detected (>2s since last Win event), resetting");
                         _winDown = false;
                         _heldCombos.Clear();
+                        _activeMode = null;
                     }
 
                     var currentMods = GetCurrentModifiers();
                     var comboKey = (currentMods, vk);
                     if (_winDown) _winChordUsed = true;
+
+                    // 0. A hold mode (hold Super+R, press arrows). While its trigger key is
+                    //    down the mode's keys win over everything else, whatever modifiers
+                    //    are held by now; other keys are handled as usual.
+                    if (_activeMode != null)
+                    {
+                        if (vk == _activeModeVk) return (IntPtr)1; // auto-repeat of the trigger
+
+                        if (_activeMode.Keys.TryGetValue(vk, out var modeAction))
+                        {
+                            var throttleKey = (KeybindParser.Modifiers.None, vk);
+                            long now = Environment.TickCount64;
+                            if (!_lastRepeatTick.TryGetValue(throttleKey, out long last) || (now - last) >= RepeatIntervalMs)
+                            {
+                                _lastRepeatTick[throttleKey] = now;
+                                System.Windows.Application.Current?.Dispatcher.BeginInvoke(modeAction);
+                            }
+                            return (IntPtr)1;
+                        }
+                    }
+                    else if (_holdModes.TryGetValue(comboKey, out var mode))
+                    {
+                        _activeMode = mode;
+                        _activeModeVk = vk;
+                        return (IntPtr)1; // the trigger does nothing by itself and never reaches Windows
+                    }
 
                     // 1. Check registered keybinds FIRST — explicit user binds always win
                     if (_keybindActions.TryGetValue(comboKey, out var action))
@@ -375,6 +445,7 @@ public sealed class KeyboardHook : IDisposable
                 // removal would miss the stale entry and the combo would stop firing forever.
                 if (isKeyUp && !IsModifierKey(vk))
                 {
+                    if (_activeMode != null && vk == _activeModeVk) _activeMode = null;
                     _heldCombos.RemoveWhere(k => k.Item2 == vk);
                     // Clear repeat throttle so next press fires immediately
                     var repeatKeys = _lastRepeatTick.Keys.Where(k => k.Item2 == vk).ToList();
@@ -401,7 +472,14 @@ public sealed class KeyboardHook : IDisposable
     /// Re-inject a Win+key combo via keybd_event so the system handles it normally.
     /// The injected events have LLKHF_INJECTED flag set and will pass through our hook.
     /// </summary>
-    private static void InjectWinCombo(int vk, KeybindParser.Modifiers mods)
+    private static void InjectWinCombo(int vk, KeybindParser.Modifiers mods) => SendWinCombo(vk, mods);
+
+    /// <summary>
+    /// Press a native Windows shortcut (Win + modifiers + key) the way a person would, so
+    /// that Windows carries it out itself. The events are marked as injected and pass
+    /// through this hook untouched.
+    /// </summary>
+    public static void SendWinCombo(int vk, KeybindParser.Modifiers mods)
     {
         // Press Win (extended key flag required for system shortcuts like Win+Space)
         NativeMethods.keybd_event((byte)NativeMethods.VK_LWIN, 0, NativeMethods.KEYEVENTF_EXTENDEDKEY, UIntPtr.Zero);

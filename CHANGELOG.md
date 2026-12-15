@@ -7,8 +7,15 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+## [2.0.0-beta.3] - 2026-12-14
+
 ### Added
 
+- Resizing the way COSMIC does it: hold `Win+R` and press an arrow to grow the focused
+  window on that side, hold `Win+Shift+R` and press an arrow to shrink it. Holding the
+  arrow keeps going. The keys are `resize_outward` and `resize_inward` in the config file;
+  the tray menu's Settings offer `Win+Z` and `Win+J` for people who want to keep `Win+R`
+  for the Run dialog. `cosmicwinctl dispatch grow|shrink left|right|up|down` does the same.
 - Administrator policy: DWORD values under `Software\Policies\CosmicWin` (HKLM or HKCU)
   switch off program launching (`DisableLaunch`), the command pipe (`DisableIpc`), start at
   sign-in (`DisableAutostart`) and alternative config locations (`DisableConfigOverride`).
@@ -22,8 +29,28 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Changed
 
+- **Breaking:** workspaces are now Windows' own virtual desktops (the ones in Task View)
+  instead of a separate set kept by CosmicWin. Each desktop keeps its own layout per
+  monitor, and CosmicWin follows `Win+Ctrl+Left/Right`, `Win+Tab` and touchpad gestures.
+  `Win+1/2/3` goes to that desktop (adding it if needed) and `Win+Shift+1/2/3` takes the
+  focused window there and goes with it. What is different from before: a workspace now
+  covers all monitors together, switching plays Windows' slide animation, and windows on
+  other desktops are no longer parked off-screen.
+- **Breaking:** `Win+Ctrl+arrows` no longer resizes, and `Win+R` no longer opens Run unless
+  the resize key is changed. The old `resize_left`, `resize_right`, `resize_up` and
+  `resize_down` settings are ignored; their lines can be deleted from the config file.
+  `Win+Ctrl+Left/Right` goes back to Windows, which uses it to switch virtual desktops.
+- CosmicWin is now described as what it is: a tiling window manager that only tiles and
+  runs anywhere, managed enterprise PCs included. The layout model and default keys still
+  follow the COSMIC desktop.
 - The arguments of `[[launch]]` entries are no longer written to the log, and are removed
   from the config copy in a diagnostics export.
+
+### Removed
+
+- `workspace_count` (Windows decides how many desktops there are) and the `workspace`
+  window rule (it would switch desktops under you whenever the program opened). Both are
+  ignored if still present in a config file.
 
 ### Fixed
 
@@ -95,6 +122,7 @@ that runs without administrator rights. It began as a fork of HyprWin by IIPikx.
   monitoring, the kernel driver dependency, the scheduled task and the old installer that
   added Windows Defender exclusions.
 
-[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.2...HEAD
+[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.3...HEAD
+[2.0.0-beta.3]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.2...v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.1...v2.0.0-beta.2
 [2.0.0-beta.1]: https://github.com/rdYards/CosmicWin/releases/tag/v2.0.0-beta.1

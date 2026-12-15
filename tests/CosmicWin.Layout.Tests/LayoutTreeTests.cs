@@ -416,6 +416,89 @@ public class LayoutTreeTests
         Assert.False(Open(1, 2).Resize(1, Direction.Down));
     }
 
+    // ───────────── Resize by edge (hold Super+R / Super+Shift+R) ─────────────
+
+    [Fact]
+    public void ResizeEdge_outward_pushes_that_edge_into_the_neighbour()
+    {
+        var tree = Open(1, 2);
+        Assert.True(tree.ResizeEdge(1, Direction.Right, outward: true, 0.1));
+        Assert.Equal(1152, RectOf(tree, 1).Width);
+        Assert.Equal(768, RectOf(tree, 2).Width);
+
+        Assert.True(tree.ResizeEdge(2, Direction.Left, outward: true, 0.1));
+        Assert.Equal(960, RectOf(tree, 1).Width);
+        Assert.Equal(960, RectOf(tree, 2).Width);
+    }
+
+    [Fact]
+    public void ResizeEdge_inward_pulls_that_edge_back()
+    {
+        var tree = Open(1, 2);
+        Assert.True(tree.ResizeEdge(1, Direction.Right, outward: false, 0.1));
+        Assert.Equal(768, RectOf(tree, 1).Width);
+
+        Assert.True(tree.ResizeEdge(2, Direction.Left, outward: false, 0.1));
+        Assert.Equal(960, RectOf(tree, 2).Width);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ResizeEdge_at_the_screen_edge_does_nothing(bool outward)
+    {
+        var tree = Open(1, 2);
+        Assert.False(tree.ResizeEdge(1, Direction.Left, outward, 0.1));
+        Assert.False(tree.ResizeEdge(2, Direction.Right, outward, 0.1));
+        Assert.False(tree.ResizeEdge(1, Direction.Up, outward, 0.1));
+        Assert.False(tree.ResizeEdge(1, Direction.Down, outward, 0.1));
+        Assert.Equal(960, RectOf(tree, 1).Width);
+    }
+
+    [Fact]
+    public void ResizeEdge_only_moves_the_named_side_in_a_group_of_three()
+    {
+        var tree = Open(1, 2, 3);
+        tree.ToggleOrientation(3); // H[1 2 3] = 960 | 480 | 480
+        Assert.True(tree.ResizeEdge(2, Direction.Left, outward: true, 0.1));
+        Assert.Equal(768, RectOf(tree, 1).Width);
+        Assert.Equal(672, RectOf(tree, 2).Width);
+        Assert.Equal(480, RectOf(tree, 3).Width);
+    }
+
+    [Fact]
+    public void ResizeEdge_climbs_to_the_group_that_has_a_neighbour_on_that_side()
+    {
+        var tree = Open(1, 2, 3); // H[1 V[2 3]]
+        // 3 has nothing to its left inside the column, so the column's left border moves.
+        Assert.True(tree.ResizeEdge(3, Direction.Left, outward: true, 0.1));
+        Assert.Equal(768, RectOf(tree, 1).Width);
+        Assert.Equal(1152, RectOf(tree, 3).Width);
+        Assert.Equal(1152, RectOf(tree, 2).Width);
+
+        // Its top edge is the border with 2.
+        int before = RectOf(tree, 3).Height;
+        Assert.True(tree.ResizeEdge(3, Direction.Up, outward: true, 0.1));
+        Assert.True(RectOf(tree, 3).Height > before);
+        Assert.False(tree.ResizeEdge(3, Direction.Down, outward: true, 0.1));
+    }
+
+    [Fact]
+    public void ResizeEdge_stops_at_the_minimum_share()
+    {
+        var tree = Open(1, 2);
+        while (tree.ResizeEdge(1, Direction.Right, outward: true, 0.1)) { }
+        Assert.Equal((int)(1920 * LayoutTree.MinShare), RectOf(tree, 2).Width);
+        Assert.True(tree.ResizeEdge(1, Direction.Right, outward: false, 0.1));
+        TreeAssert.WellFormed(tree);
+    }
+
+    [Fact]
+    public void ResizeEdge_on_an_unknown_window_does_nothing()
+    {
+        Assert.False(Open(1, 2).ResizeEdge(9, Direction.Right, outward: true));
+    }
+
     // ───────────── Drag and drop ─────────────
 
     [Theory]

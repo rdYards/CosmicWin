@@ -26,10 +26,10 @@ public sealed class CosmicWinConfig
 
 public sealed class GeneralConfig
 {
-    public int WorkspaceCount { get; init; } = 3;
     public string TerminalCommand { get; init; } = "wt.exe";
     /// <summary>
-    /// Workspace mode: "monitor_bound" (Workspace N = Monitor N, default) or "virtual" (per-monitor virtual desktops).
+    /// What "workspace N" means: "virtual" (default) = Windows virtual desktop N,
+    /// "monitor_bound" = monitor N.
     /// </summary>
     public string WorkspaceMode { get; init; } = "virtual";
     /// <summary>
@@ -58,10 +58,10 @@ public sealed class KeybindsConfig
     public string MoveToWs2 { get; init; } = "SUPER+SHIFT+2";
     public string MoveToWs3 { get; init; } = "SUPER+SHIFT+3";
     public string LaunchTerminal { get; init; } = "SUPER+RETURN";
-    public string ResizeLeft { get; init; } = "SUPER+CTRL+LEFT";
-    public string ResizeRight { get; init; } = "SUPER+CTRL+RIGHT";
-    public string ResizeUp { get; init; } = "SUPER+CTRL+UP";
-    public string ResizeDown { get; init; } = "SUPER+CTRL+DOWN";
+    /// <summary>Held together with an arrow key: grow the focused window on that side.</summary>
+    public string ResizeOutward { get; init; } = "SUPER+R";
+    /// <summary>Held together with an arrow key: shrink the focused window on that side.</summary>
+    public string ResizeInward { get; init; } = "SUPER+SHIFT+R";
     public string ToggleTiling { get; init; } = "SUPER+Y";
     public string ToggleOrientation { get; init; } = "SUPER+O";
     public string ToggleStack { get; init; } = "SUPER+S";

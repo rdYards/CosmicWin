@@ -7,16 +7,16 @@ public static class DefaultConfig
 {
     public const string Content = """
 # CosmicWin configuration
-# COSMIC-style tiling window management for Windows
+# Tiling window management for Windows. Just tiling.
 #
 # This file is auto-reloaded when saved. No restart needed.
 # Location: %APPDATA%\CosmicWin\cosmicwin.toml
 
 # ─────────────────────── General ───────────────────────
 [general]
-workspace_count  = 3           # Number of virtual workspaces per monitor
 terminal_command = "wt.exe"    # Command to launch terminal (SUPER+RETURN)
-workspace_mode   = "virtual"   # "virtual" = every monitor has its own workspaces 1..N
+workspace_mode   = "virtual"   # "virtual" = workspace N is Windows virtual desktop N (the
+                               # ones in Task View); each desktop keeps its own layout
                                # "monitor_bound" = SUPER+N jumps to monitor N instead
 autostart        = false       # true = always register to start at logon (HKCU Run key,
                                # no admin). The tray icon's "Start at logon" does the
@@ -44,10 +44,6 @@ move_to_ws_1    = "SUPER+SHIFT+1"
 move_to_ws_2    = "SUPER+SHIFT+2"
 move_to_ws_3    = "SUPER+SHIFT+3"
 launch_terminal = "SUPER+RETURN"
-resize_left    = "SUPER+CTRL+LEFT"
-resize_right   = "SUPER+CTRL+RIGHT"
-resize_up      = "SUPER+CTRL+UP"
-resize_down    = "SUPER+CTRL+DOWN"
 minimize_all = "SUPER+D"               # Minimize all windows on current workspace
 minimize_window = "SUPER+M"            # Minimize active window
 restore_minimized = "SUPER+SHIFT+M"    # Restore minimized windows on current workspace
@@ -60,12 +56,17 @@ toggle_tiling      = "SUPER+Y"         # Auto-tiling on/off for the current work
 toggle_orientation = "SUPER+O"         # Flip the focused group: side by side <-> top to bottom
 toggle_stack       = "SUPER+S"         # Make the focused tile a stack (tabs) / dissolve it
 swap_window        = "SUPER+X"         # Mark a window; press again on another to swap the two
+# Resizing is a hold: keep the keys down and press an arrow (hold the arrow to keep going).
+# While bound, Win+R (Run) and Win+Shift+R do not reach Windows; Run is still in the
+# right-click menu of the Start button. "SUPER+Z" / "SUPER+SHIFT+Z" keeps Win+R for Run.
+resize_outward     = "SUPER+R"         # + arrow: grow the focused window on that side
+resize_inward      = "SUPER+SHIFT+R"   # + arrow: shrink the focused window on that side
 # COSMIC also offers SUPER+H/J/K/L for focus. Windows reserves Win+L (lock) and does not
 # let any program take it over, so only the arrow keys are bound by default.
 
 # ─────────────────────── Windows shortcuts ───────────────────────
 # A tap of the Windows key still opens the Start menu, and any Win+key combo that is
-# not bound above is handed to Windows unchanged (Win+E, Win+R, Win+V, Win+Shift+S, ...).
+# not bound above is handed to Windows unchanged (Win+E, Win+V, Win+Shift+S, ...).
 # List combos here only if you want them blocked completely.
 [windows_keys_to_suppress]
 keys = []
@@ -158,8 +159,6 @@ command  = "https://"
 # Available effects:
 #   float       = true/false   — Force window to float (not tiled)
 #   fullscreen  = true/false   — Open window in fullscreen
-#   workspace   = 2            — Move window to workspace N (1-based)
-#   pin         = true/false   — Pin window on all workspaces
 #   center      = true/false   — Center window on screen
 #   no_anim     = true/false   — Skip open animation
 #   opacity     = 0.9          — Window opacity (0.0-1.0)
@@ -176,12 +175,7 @@ command  = "https://"
 # [[window_rule]]
 # match_title   = "Picture-in-Picture"
 # float         = true
-# pin           = true
 # size          = "480x270"
-#
-# [[window_rule]]
-# match_process = "Spotify"
-# workspace     = 3
 
 # ─────────────────────── Exclusions ───────────────────────
 # Programs and window classes to exclude from tiling/management.

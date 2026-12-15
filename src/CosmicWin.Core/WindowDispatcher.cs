@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CosmicWin.Core.Configuration;
 using CosmicWin.Core.Interop;
 
 namespace CosmicWin.Core;
@@ -312,16 +313,13 @@ public sealed class WindowDispatcher
 
     // ──────────────── Window Resizing ────────────────
 
-    public void ResizeLeft() => ResizeInDirection(-1, 0);
-    public void ResizeRight() => ResizeInDirection(1, 0);
-    public void ResizeUp() => ResizeInDirection(0, -1);
-    public void ResizeDown() => ResizeInDirection(0, 1);
-
     /// <summary>
-    /// Resize the focused window by adjusting the nearest tile border in the given direction.
-    /// All sibling windows in the workspace retile immediately (Hyprland-style, no animation).
+    /// Move one edge of the focused window's tile (dx/dy = -1, 0, +1 names the side):
+    /// outward grows the window on that side, inward shrinks it (COSMIC: hold Super+R or
+    /// Super+Shift+R and press an arrow). The workspace retiles at once, without animation,
+    /// so that key-repeats always act on the layout as it is now.
     /// </summary>
-    private void ResizeInDirection(int dx, int dy)
+    public void ResizeEdge(int dx, int dy, bool outward)
     {
         try
         {
@@ -332,18 +330,15 @@ public sealed class WindowDispatcher
             var ws = _workspaceManager.GetActiveWorkspace(monIdx);
             if (ws == null) return;
 
-            // Step size: 3.5 % of the relevant split.
-            // Immediate retile (animate:false) so rapid key-repeats are always
-            // applied to the up-to-date layout — no stale mid-animation positions.
-            if (_tilingEngine.ResizeInDirection(ws, hwnd, dx, dy, 0.035))
+            if (_tilingEngine.ResizeEdge(ws, hwnd, dx, dy, outward))
             {
                 _tilingEngine.TileWorkspace(ws, animate: false);
-                Logger.Instance.Debug($"Resized window {hwnd} in direction ({dx},{dy})");
+                Logger.Instance.Debug($"Resized window {hwnd}: edge ({dx},{dy}) {(outward ? "outward" : "inward")}");
             }
         }
         catch (Exception ex)
         {
-            Logger.Instance.Error("Error in ResizeInDirection", ex);
+            Logger.Instance.Error("Error in ResizeEdge", ex);
         }
     }
 
@@ -633,9 +628,15 @@ public sealed class WindowDispatcher
 
     // ──────────────── Workspace / Monitor Switching ────────────────
 
+    /// <summary>Set by the app: look again soon at which desktop is in view.</summary>
+    public Action? RequestDesktopSync { get; set; }
+
+    /// <summary>Something the user should be told (shown as a notification by the app).</summary>
+    public event Action<string>? UserNotice;
+
     /// <summary>
-    /// Switch to workspace N. In monitor_bound mode, this focuses Monitor N.
-    /// In virtual mode, this switches the virtual workspace on the current monitor.
+    /// Switch to workspace N. In monitor_bound mode, this focuses Monitor N. Otherwise
+    /// workspace N is Windows virtual desktop N, and Windows does the switching.
     /// </summary>
     public void SwitchToWorkspace(int workspaceIndex)
     {
@@ -644,28 +645,30 @@ public sealed class WindowDispatcher
         {
             // Workspace N = Monitor N: focus a window on that monitor
             FocusMonitor(workspaceIndex);
+            return;
         }
-        else
+
+        if (PlanRoute(workspaceIndex) is not { } route) return;
+        WhenModifiersReleased(() =>
         {
-            // Virtual mode: switch virtual workspace on current monitor
-            int monIdx = _workspaceManager.GetFocusedMonitorIndex();
-            _workspaceManager.SwitchWorkspace(monIdx, workspaceIndex);
-        }
+            PressRoute(route);
+            RequestDesktopSync?.Invoke();
+        });
     }
 
     /// <summary>
     /// Move focused window to workspace N. In monitor_bound mode, moves to Monitor N.
+    /// Otherwise the window is taken to Windows virtual desktop N and the view goes with it.
     /// </summary>
     public void MoveToWorkspace(int workspaceIndex)
     {
         var hwnd = NativeMethods.GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return;
 
-        int sourceMonIdx = _workspaceManager.GetFocusedMonitorIndex();
-        var sourceWs     = _workspaceManager.GetActiveWorkspace(sourceMonIdx);
-
         if (_workspaceMode.Equals("monitor_bound", StringComparison.OrdinalIgnoreCase))
         {
+            int sourceMonIdx = _workspaceManager.GetFocusedMonitorIndex();
+            var sourceWs     = _workspaceManager.GetActiveWorkspace(sourceMonIdx);
             var targetWs = _workspaceManager.GetActiveWorkspace(workspaceIndex);
             _workspaceManager.MoveWindowToMonitor(hwnd, workspaceIndex, fireRetile: false);
 
@@ -679,14 +682,146 @@ public sealed class WindowDispatcher
                 _tilingEngine.RebuildTree(targetWs);
                 _tilingEngine.TileWorkspace(targetWs, animate: false);
             }
-        }
-        else
-        {
-            // Virtual mode: move window to virtual workspace
-            _workspaceManager.MoveWindowToWorkspace(hwnd, workspaceIndex);
+
+            NativeMethods.ForceForegroundWindow(hwnd);
+            return;
         }
 
-        NativeMethods.ForceForegroundWindow(hwnd);
+        // Only windows CosmicWin manages are carried; the shell's own windows stay put.
+        if (_windowTracker.GetWindow(hwnd) == null) return;
+        if (_carrying != IntPtr.Zero) return; // one at a time
+        if (PlanRoute(workspaceIndex) is not { } route) return;
+
+        var order = VirtualDesktops.Order();
+        Guid? target = workspaceIndex < order.Count ? order[workspaceIndex] : null;
+        Guid start = _workspaceManager.CurrentDesktop;
+
+        WhenModifiersReleased(() => CarryToDesktop(hwnd, route, start, target));
+    }
+
+    // ──────────────── Windows virtual desktops ────────────────
+
+    private IntPtr _carrying;
+
+    /// <summary>
+    /// The native key presses that lead to desktop N, or null if there is nothing to do or
+    /// no way to tell (logged).
+    /// </summary>
+    private (int Steps, int Create)? PlanRoute(int desktopIndex)
+    {
+        var route = VirtualDesktops.Route(VirtualDesktops.Order(), _workspaceManager.CurrentDesktop, desktopIndex);
+        if (route == null)
+        {
+            Logger.Instance.Warn($"Cannot go to desktop {desktopIndex + 1}: Windows does not say where the current desktop is in the list");
+            return null;
+        }
+        return route is (0, 0) ? null : route;
+    }
+
+    /// <summary>Press Windows' own desktop shortcuts: Win+Ctrl+Left/Right to step, Win+Ctrl+D to add one.</summary>
+    private static void PressRoute((int Steps, int Create) route)
+    {
+        for (int i = 0; i < route.Create; i++)
+            KeyboardHook.SendWinCombo('D', KeybindParser.Modifiers.Ctrl);
+
+        int arrow = route.Steps > 0 ? NativeMethods.VK_RIGHT : NativeMethods.VK_LEFT;
+        for (int i = 0; i < Math.Abs(route.Steps); i++)
+            KeyboardHook.SendWinCombo(arrow, KeybindParser.Modifiers.Ctrl);
+
+        Logger.Instance.Debug($"Asked Windows for a desktop change: {route.Steps} step(s), {route.Create} new");
+    }
+
+    /// <summary>
+    /// Take a window along to another desktop. Windows offers no call that moves another
+    /// program's window between desktops, but it places a window that becomes visible on
+    /// the desktop in view: so the window is hidden, Windows is asked to switch, and the
+    /// window is shown again there. Whatever happens, the window is shown again.
+    /// </summary>
+    private void CarryToDesktop(IntPtr hwnd, (int Steps, int Create) route, Guid start, Guid? target)
+    {
+        var window = _windowTracker.GetWindow(hwnd);
+        if (window == null || !NativeMethods.IsWindow(hwnd)) return;
+
+        _carrying = hwnd;
+        // Out of its layout first: the tiles it leaves close up, and no retile in the
+        // meantime can show the window again before Windows has switched.
+        _workspaceManager.RemoveWindow(hwnd);
+        NativeMethods.ShowWindow(hwnd, NativeMethods.SW_HIDE);
+        PressRoute(route);
+
+        bool Arrived()
+        {
+            var now = VirtualDesktops.CurrentFromRegistry();
+            if (now == null) return false;              // cannot tell: wait out the time limit
+            return target != null ? now == target : now != start;
+        }
+
+        Poll(Arrived, minimumMs: 150, timeoutMs: 1500, then: () =>
+        {
+            try
+            {
+                if (!NativeMethods.IsWindow(hwnd)) return;
+                NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOW);
+                _workspaceManager.AddWindowToActiveWorkspace(window); // joins the layout of the desktop it is on now
+                NativeMethods.ForceForegroundWindow(hwnd);
+
+                if (VirtualDesktops.IsOnCurrent(hwnd) == false)
+                {
+                    Logger.Instance.Warn($"Window {hwnd} stayed on its desktop: this Windows version does not re-home a window that is shown again");
+                    UserNotice?.Invoke("Windows kept that window on its desktop. It can be moved in Task View (Win+Tab).");
+                }
+                else
+                {
+                    Logger.Instance.Info($"Took window {hwnd} to another desktop");
+                }
+            }
+            finally
+            {
+                _carrying = IntPtr.Zero;
+                RequestDesktopSync?.Invoke();
+            }
+        });
+    }
+
+    /// <summary>
+    /// Run an action once Shift, Ctrl and Alt are up. The native shortcuts pressed for the
+    /// user mean something else while one of those is still physically held (the shortcut
+    /// that got us here usually includes one).
+    /// </summary>
+    private void WhenModifiersReleased(Action action)
+    {
+        static bool Down(int vk) => (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0;
+        Poll(() => !Down(NativeMethods.VK_SHIFT) && !Down(NativeMethods.VK_CONTROL) && !Down(NativeMethods.VK_MENU),
+            minimumMs: 0, timeoutMs: 1500, then: action, giveUp: true);
+    }
+
+    /// <summary>
+    /// Check a condition every 30 ms on the UI thread and run <paramref name="then"/> once
+    /// it holds and at least <paramref name="minimumMs"/> have passed. After
+    /// <paramref name="timeoutMs"/> it runs anyway, unless <paramref name="giveUp"/> is set.
+    /// </summary>
+    private static void Poll(Func<bool> ready, int minimumMs, int timeoutMs, Action then, bool giveUp = false)
+    {
+        long started = Environment.TickCount64;
+        if (minimumMs == 0 && ready()) { then(); return; }
+
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+        timer.Tick += (_, _) =>
+        {
+            long elapsed = Environment.TickCount64 - started;
+            bool timedOut = elapsed >= timeoutMs;
+            if (!timedOut && (elapsed < minimumMs || !ready())) return;
+
+            timer.Stop();
+            if (timedOut && giveUp)
+            {
+                Logger.Instance.Debug("Desktop shortcut dropped: a modifier key stayed down");
+                return;
+            }
+            try { then(); }
+            catch (Exception ex) { Logger.Instance.Error("Error in a delayed desktop action", ex); }
+        };
+        timer.Start();
     }
 
     /// <summary>

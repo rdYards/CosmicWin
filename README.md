@@ -5,19 +5,24 @@
   </picture>
 </p>
 
-<p align="center"><strong>COSMIC-style tiling for Windows. No admin rights.</strong></p>
+<p align="center"><strong>Tiling for Windows. Just tiling. Runs anywhere, enterprise PCs included.</strong></p>
 
 # CosmicWin
 
-**COSMIC-style tiling for Windows 10 and 11.** A keyboard-driven tiling window manager that
-aims to bring the tiling experience of the [COSMIC desktop](https://system76.com/cosmic) to
-Windows: auto-tiling per workspace, window stacks, tree-aware move and swap, and drag-to-tile.
+**A tiling window manager for Windows 10 and 11 that only tiles.** It arranges your app
+windows side by side as they open and lets you move, resize, stack and swap them from the
+keyboard or by dragging. Everything else stays with Windows: the taskbar, the Start menu,
+virtual desktops, and every shortcut CosmicWin does not use.
 
-It runs as an ordinary user process (no administrator rights, no drivers), so
-it can be used on managed work machines. See
-[docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it touches.
+**It runs wherever Windows runs, managed enterprise PCs included.** CosmicWin is an ordinary
+user process: no administrator rights, no drivers, no services, no changes to system
+settings. [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) lists exactly what it
+touches, for you or for your IT department.
 
-> **Status: early.** The COSMIC tiling model below is implemented and its layout logic is
+The layout model and the default keys follow the tiling of the
+[COSMIC desktop](https://system76.com/cosmic), so it feels familiar if you tile on Linux.
+
+> **Status: early.** The tiling model below is implemented and its layout logic is
 > covered by tests, but the Windows side has had little real-world use yet.
 
 CosmicWin is an independent project. It is not affiliated with or endorsed by System76 or
@@ -41,27 +46,13 @@ Once the files exist, delete this comment's opening and closing lines to show th
 *Screenshots and a demo GIF are on the way; see
 [docs/screenshots/README.md](docs/screenshots/README.md) for how to capture them.*
 
-## Roadmap
-
-| | COSMIC behaviour | State |
-|---|---|---|
-| 1 | Unelevated operation, safe on managed PCs | Done |
-| 2 | Tiling maths in a pure, unit-tested library | Done |
-| 3 | Slim down: tiling only, the Windows taskbar and Start menu stay in charge | Done |
-| 4 | N-ary tiling tree (groups with any number of children) | Done |
-| 5 | Per-workspace auto-tile toggle with floating exceptions | Done |
-| 6 | Stacks: several windows tabbed in one tile | Done |
-| 7 | Tree-aware focus, move and swap, orientation toggle | Done |
-| 8 | Drag-to-tile with drop-zone hints and an active-window hint | Done |
-| 9 | COSMIC keybindings as the defaults | Done |
-| 10 | Rename code, executable and config folder to CosmicWin | Done |
-| 11 | Daily use on a managed PC, first tagged release | Planned |
-
 ## What works today
 
 - **Automatic tiling**: each new window splits the focused tile along its longer side.
   Tiles live in a tree of rows and columns that can hold any number of windows, with
   configurable gaps. Tiling can be switched off per workspace, and single windows can float.
+- **Resizing**: hold `SUPER+R` and press an arrow to grow the focused window on that side,
+  `SUPER+SHIFT+R` to shrink it, or `SUPER`+right-drag a tile border.
 - **Stacks**: turn a tile into a stack and the windows in it share the space, with a tab
   strip on top. New windows opened while a stack is focused join it as tabs.
 - **Tree-aware move**: moving a window trades places with its neighbour, joins the
@@ -70,7 +61,10 @@ Once the files exist, delete this comment's opening and closing lines to show th
 - **Drag-to-tile**: drag a window by its title bar (or `SUPER`+drag anywhere on it) over
   another tile. A translucent preview shows where it will land: an edge splits that tile on
   that side, the middle swaps the two or adds the window to a stack.
-- **Workspaces**: independent workspaces per monitor plus a scratchpad overlay.
+- **Workspaces are Windows' own virtual desktops**: the ones in Task View. Each desktop
+  keeps its own layout per monitor, and CosmicWin follows whatever Windows does with them
+  (`Win+Ctrl+←/→`, `Win+Tab`, touchpad gestures). `SUPER`+number jumps straight to a
+  desktop. There is also a scratchpad overlay.
 - **Active-window border**, window rules, per-process exclusions.
 - **TOML config with live reload** (no settings GUI), and a small CLI over a per-user named pipe.
 - Elevated windows (Task Manager, admin terminals) are left alone, because Windows does not
@@ -78,12 +72,13 @@ Once the files exist, delete this comment's opening and closing lines to show th
 
 It deliberately does nothing else. The Windows taskbar, Start menu and system tray are left
 alone, a tap of the Windows key still opens Start, and any `Win+key` shortcut CosmicWin does
-not use itself (`Win+E`, `Win+R`, `Win+V`, `Win+L`, `Win+Shift+S`, ...) goes to Windows as
+not use itself (`Win+E`, `Win+V`, `Win+L`, `Win+Shift+S`, ...) goes to Windows as
 usual.
 
 The icon in the notification area (next to the clock) has a right-click menu with Pause
 tiling, Start at logon, Quit and a small **Settings** submenu for the things most often
-changed: tiling on the current workspace, gap size, animations, and what `Win+number` does.
+changed: tiling on the current workspace, gap size, animations, what `Win+number` does and
+which key resizes.
 Those clicks change just that value in the config file and keep your comments; everything
 else is set in the file itself.
 
@@ -96,12 +91,14 @@ changed in the config file; set one to `""` to hand the combination back to Wind
 |---|---|
 | `SUPER + ←/→/↑/↓` | Focus window in direction |
 | `SUPER + SHIFT + ←/→/↑/↓` | Move window through the tiles, then to the next monitor |
-| `SUPER + CTRL + ←/→/↑/↓` | Resize focused window |
+| hold `SUPER + R`, press `←/→/↑/↓` | Grow the focused window on that side |
+| hold `SUPER + SHIFT + R`, press `←/→/↑/↓` | Shrink the focused window on that side |
 | `SUPER + Q` | Close window |
 | `SUPER + T` | Toggle floating |
 | `SUPER + F` | Toggle fullscreen |
-| `SUPER + 1/2/3` | Switch workspace |
-| `SUPER + SHIFT + 1/2/3` | Move window to workspace |
+| `SUPER + 1/2/3` | Go to virtual desktop 1/2/3 (made if it does not exist yet) |
+| `SUPER + SHIFT + 1/2/3` | Take the window to that desktop and go with it |
+| `SUPER + CTRL + ←/→` | Previous / next virtual desktop (this one is Windows' own) |
 | `SUPER + Y` | Auto-tiling on/off for the current workspace |
 | `SUPER + O` | Flip the focused group between side by side and top to bottom |
 | `SUPER + S` | Make the focused tile a stack / dissolve the stack |
@@ -123,6 +120,14 @@ Differences from COSMIC that come from Windows itself:
   not let programs take it over, so only the arrow keys are bound.
 - `SUPER + S` and `SUPER + X` replace Windows Search and the Win+X quick menu. Search is
   still one tap of the Windows key away; the quick menu is a right-click on Start.
+- Workspaces are Windows virtual desktops, so a workspace covers all monitors at once
+  (COSMIC can give each monitor its own), and switching plays Windows' slide animation.
+  Windows has no way for a program to move another program's window between desktops:
+  `SUPER + SHIFT + number` does it by hiding the window for a moment while the desktop
+  changes. A window can always be moved in Task View (`Win+Tab`) as well.
+- `SUPER + R` replaces the Run dialog, which is also in that right-click menu. If you would
+  rather keep `Win+R`, pick another resize key under **Settings** in the tray menu
+  (`Win+Z` or `Win+J`), or set any key you like in the config file.
 
 ### Configuration
 
@@ -155,13 +160,13 @@ user-folder path, account name and PC name are replaced by placeholders.
 - **First start**: nothing to set up. The windows you have open are tiled, and a
   notification lists the essentials. Starting it a second time just tells you it is
   already running.
-- **Docking and undocking**: a monitor that is plugged in gets its own workspaces; when one
-  is removed its windows move to a remaining monitor.
+- **Docking and undocking**: a monitor that is plugged in gets its own layout on every
+  desktop; when one is removed its windows move to a remaining monitor.
 - **Start at logon**: tick it in the tray menu. It stays set, and follows the folder if you
   move the program.
-- **If it is ever killed** (Task Manager, a crash) while windows are parked on another
-  workspace, start it again: it picks those windows back up, and quitting normally puts
-  every window back.
+- **If it is ever killed** (Task Manager, a crash) while windows are parked on the
+  scratchpad, start it again: it picks those windows back up, and quitting normally puts
+  every window back. Windows on other virtual desktops are simply where Windows keeps them.
 
 ## Getting it
 

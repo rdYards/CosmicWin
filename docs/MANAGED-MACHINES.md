@@ -9,14 +9,16 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 |---|---|---|
 | Global low-level keyboard hook | Catch `Win+…` shortcuts | `SetWindowsHookEx(WH_KEYBOARD_LL)` |
 | Global low-level mouse hook | `Win`+drag to move/resize tiles; only acts while `Win` is held | `SetWindowsHookEx(WH_MOUSE_LL)` |
-| Synthesizes key presses | The hook holds the `Win` key back to detect shortcuts, then replays a lone `Win` tap (Start menu) and any `Win+key` combo it does not own, so Windows shortcuts keep working | `keybd_event` |
+| Synthesizes key presses | The hook holds the `Win` key back to detect shortcuts, then replays a lone `Win` tap (Start menu) and any `Win+key` combo it does not own, so Windows shortcuts keep working. `Win+number` is carried out by pressing Windows' own virtual-desktop shortcuts (`Win+Ctrl+Left/Right`, `Win+Ctrl+D`) for you | `keybd_event` |
 | Synthesizes one empty mouse event (no movement, no button) before changing focus | Windows only lets a process that just received input bring another window to the front | `SendInput`, `SetForegroundWindow` |
 | Locks the PC when you press `Win+L` | The held-back `Win+L` cannot be replayed (Windows ignores an injected one), so the lock is requested directly | `LockWorkStation` |
-| Watches window create/destroy/focus/move events | Know what to tile, and where a dragged window was dropped | `SetWinEventHook` (out-of-context) |
+| Watches window create/destroy/focus/move events, and windows being shown or hidden by a virtual-desktop switch | Know what to tile, where a dragged window was dropped, and which virtual desktop is in view | `SetWinEventHook` (out-of-context) |
+| Asks the Windows shell which virtual desktop a window is on | Workspaces are Windows' own virtual desktops; each keeps its own layout. Only the two query methods are called | `IVirtualDesktopManager` (documented COM interface): `GetWindowDesktopId`, `IsWindowOnCurrentVirtualDesktop` |
+| Reads `Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops` (and `…\SessionInfo\<n>\VirtualDesktops`) in HKCU | The order of the virtual desktops and which one is in view; Windows has no documented call for either. Never written | |
 | Reads other windows' captions | Labels on the tab strip of a stack and matching window rules. Titles are shown on screen and returned to you by `cosmicwinctl get activewindow`; the log names programs by process name, never by title | `GetWindowText` |
 | Opens a handle to the process behind each window, with the most limited access right there is | To read the program's file name (for rules and the log) and whether it runs elevated (such windows are left alone). The handle cannot read or write the process's memory and is closed at once | `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`, `QueryFullProcessImageName`, `OpenProcessToken(TOKEN_QUERY)` |
 | Draws small borderless windows of its own | Active-window border, tab strip above a stack, translucent drop preview while dragging. None of them takes keyboard focus | WPF windows with `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` |
-| Moves, resizes, shows and hides other apps' windows | Tiling and workspaces | `SetWindowPos`, `ShowWindow` |
+| Moves, resizes, shows and hides other apps' windows | Tiling and the scratchpad. A window is hidden for a moment (up to 1.5 s) only when you take it to another virtual desktop with `Win+Shift+number`: Windows puts a window that is shown again on the desktop in view | `SetWindowPos`, `ShowWindow` |
 | Makes other apps' windows translucent, only if you configure it | `inactive_opacity` and `opacity` window rules (both off by default) | `SetWindowLong(WS_EX_LAYERED)`, `SetLayeredWindowAttributes` |
 | Starts programs, only when you press a shortcut you configured | The terminal shortcut and `[[launch]]` entries in your config file. They start at your own, unelevated level. Nothing is started otherwise, and nothing can be started through the command pipe | `ShellExecute` |
 | Per-user named pipe `\\.\pipe\cosmicwin-ipc` | `cosmicwinctl` CLI: a fixed list of tiling commands (focus, move, workspace, reload). A command is at most 1 KB and must arrive within two seconds | ACL: current user only |
@@ -60,10 +62,14 @@ above the layout and are not tiled.
 
 ## If the process is killed
 
-Windows on a workspace that is not showing are parked off-screen (they are never hidden or
-suspended). A normal quit, the panic key and the crash handler all put every window back.
-If the process is ended from Task Manager instead, those windows stay off-screen until
-CosmicWin is started again, which adopts them, and then quit normally.
+Workspaces are Windows' own virtual desktops, so windows on a desktop that is not in view
+are wherever Windows keeps them and need nothing from CosmicWin. Only windows on the
+scratchpad are parked off-screen while it is closed (never hidden or suspended). A normal
+quit, the panic key and the crash handler all put every window back. If the process is
+ended from Task Manager instead, scratchpad windows stay off-screen until CosmicWin is
+started again, which adopts them, and then quit normally. A window that was being taken to
+another desktop at that very moment may be left hidden; it is still running and listed in
+Task Manager.
 
 ## Verifying on your machine
 
@@ -108,7 +114,8 @@ An EDR product watching a PC that runs CosmicWin should expect, and nothing beyo
   `[[launch]]` names. From the tray menu: the default text editor for "Open config file"
   and "Open log", and `explorer.exe` to show an exported diagnostics file.
 - File writes only in `%APPDATA%\CosmicWin` and, on request, one zip on the Desktop.
-  Registry writes only to the `CosmicWin` value under the HKCU Run key.
+  Registry writes only to the `CosmicWin` value under the HKCU Run key; registry reads of
+  its policy key and of Explorer's virtual-desktop list.
 - No network connections, no DNS lookups.
 
 Unsigned, hooks the keyboard, injects keys and can add itself to the Run key: that is also

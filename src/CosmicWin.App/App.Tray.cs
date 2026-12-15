@@ -77,6 +77,13 @@ public partial class App
     private static readonly (string Label, int Pixels)[] GapPresets =
         { ("None", 0), ("Small (4 px)", 4), ("Medium (8 px)", 8), ("Large (16 px)", 16) };
 
+    private static readonly (string Label, string Key)[] ResizeKeyPresets =
+    {
+        ("Win+R, as on COSMIC (replaces Run)", "R"),
+        ("Win+Z (replaces Snap layouts)", "Z"),
+        ("Win+J", "J"),
+    };
+
     /// <summary>
     /// The handful of settings worth changing without opening the config file. Each click
     /// rewrites just that value in the file (comments and layout of the file are kept) and
@@ -110,17 +117,31 @@ public partial class App
             ConfigEditor.SetBool(text, "animations", "enabled", animations.IsChecked));
 
         var workspaces = new MenuItem { Header = "Win+number" };
-        var perMonitor = new MenuItem { Header = "Switches workspace on the current monitor", IsCheckable = true };
+        var perMonitor = new MenuItem { Header = "Goes to that virtual desktop", IsCheckable = true };
         var jumpsMonitor = new MenuItem { Header = "Jumps to that monitor", IsCheckable = true };
         perMonitor.Click += (_, _) => ChangeConfig(text => ConfigEditor.SetString(text, "general", "workspace_mode", "virtual"));
         jumpsMonitor.Click += (_, _) => ChangeConfig(text => ConfigEditor.SetString(text, "general", "workspace_mode", "monitor_bound"));
         workspaces.Items.Add(perMonitor);
         workspaces.Items.Add(jumpsMonitor);
 
+        // Hold-to-resize key: R as on COSMIC, or a key that leaves Win+R (Run) to Windows.
+        var resize = new MenuItem { Header = "Resize key (hold + arrows)" };
+        var resizeItems = new List<(MenuItem Item, string Key)>();
+        foreach (var (label, key) in ResizeKeyPresets)
+        {
+            var item = new MenuItem { Header = label, IsCheckable = true };
+            item.Click += (_, _) => ChangeConfig(text => ConfigEditor.SetString(
+                ConfigEditor.SetString(text, "keybinds", "resize_outward", $"SUPER+{key}"),
+                "keybinds", "resize_inward", $"SUPER+SHIFT+{key}"));
+            resize.Items.Add(item);
+            resizeItems.Add((item, key));
+        }
+
         settings.Items.Add(tiling);
         settings.Items.Add(gaps);
         settings.Items.Add(animations);
         settings.Items.Add(workspaces);
+        settings.Items.Add(resize);
 
         // Show the current state every time the menu opens.
         owner.Opened += (_, _) => Guarded("refresh settings menu", () =>
@@ -134,6 +155,9 @@ public partial class App
             bool bound = config.General.WorkspaceMode.Equals("monitor_bound", StringComparison.OrdinalIgnoreCase);
             perMonitor.IsChecked = !bound;
             jumpsMonitor.IsChecked = bound;
+            foreach (var (item, key) in resizeItems)
+                item.IsChecked = config.Keybinds.ResizeOutward.Equals($"SUPER+{key}", StringComparison.OrdinalIgnoreCase)
+                              && config.Keybinds.ResizeInward.Equals($"SUPER+SHIFT+{key}", StringComparison.OrdinalIgnoreCase);
         });
 
         return settings;
