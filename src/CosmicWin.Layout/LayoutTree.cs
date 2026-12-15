@@ -457,26 +457,55 @@ public sealed class LayoutTree
     /// </summary>
     public bool ResizeEdge(nint window, Direction edge, bool outward, double step = 0.035)
     {
+        if (FindBorder(window, edge) is not { } border) return false;
+
+        // Positive fractions move the border towards the end, which is outward for a
+        // trailing edge and inward for a leading one.
+        return MoveBorder(border.Group, border.Index, (edge.IsForward() == outward ? 1 : -1) * step);
+    }
+
+    /// <summary>False for an edge that lies on the edge of the screen: there is nothing to resize against.</summary>
+    public bool CanMoveEdge(nint window, Direction edge) => FindBorder(window, edge) != null;
+
+    /// <summary>
+    /// Move one named edge of a window's tile by a number of pixels (positive = right or
+    /// down). Used to make tiles follow the mouse.
+    /// </summary>
+    public bool MoveEdge(nint window, Direction edge, int pixels)
+    {
+        if (pixels == 0 || FindBorder(window, edge) is not { } border) return false;
+
+        var (group, index) = border;
+        int length = group.Orientation == Orientation.Horizontal ? group.Rect.Width : group.Rect.Height;
+        int usable = length - _gap * (group.Items.Count - 1);
+        if (usable <= 0) return false;
+
+        double before = group.Shares.Take(index + 1).Sum() / group.Shares.Sum();
+        // Aim for the middle of the wanted pixel, so rounding in Place lands exactly on it.
+        double after = ((int)(usable * before) + pixels + 0.5) / usable;
+        return MoveBorder(group, index, after - before);
+    }
+
+    /// <summary>
+    /// The border behind a tile's edge: the group it belongs to and the child it follows.
+    /// Null when the edge lies on the edge of the screen.
+    /// </summary>
+    private (GroupNode Group, int Index)? FindBorder(nint window, Direction edge)
+    {
         var tile = FindTile(window);
-        if (tile == null) return false;
+        if (tile == null) return null;
 
-        var axis = edge.Axis();
         bool forward = edge.IsForward();
-
         for (Node current = tile; current.Parent != null; current = current.Parent)
         {
             var group = current.Parent;
-            if (group.Orientation != axis) continue;
+            if (group.Orientation != edge.Axis()) continue;
 
             int i = group.Items.IndexOf(current);
             if (forward ? i >= group.Items.Count - 1 : i <= 0) continue; // no neighbour here, look further out
-
-            // The border after child `lo`. Positive fractions move it towards the end,
-            // which is outward for a trailing edge and inward for a leading one.
-            int lo = forward ? i : i - 1;
-            return MoveBorder(group, lo, (forward == outward ? 1 : -1) * step);
+            return (group, forward ? i : i - 1);
         }
-        return false;
+        return null;
     }
 
     /// <summary>

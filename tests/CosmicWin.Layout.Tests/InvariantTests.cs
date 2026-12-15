@@ -63,7 +63,14 @@ public class InvariantTests
                 else if (op < 66)
                 {
                     nint w = Pick(); var d = Dir();
-                    if (rng.Next(3) == 0)
+                    int how = rng.Next(4);
+                    if (how == 0)
+                    {
+                        int px = rng.Next(-300, 301);
+                        what = $"MoveEdge({w}, {d}, {px})";
+                        tree.MoveEdge(w, d, px);
+                    }
+                    else if (how == 1)
                     {
                         what = $"Resize({w}, {d})";
                         tree.Resize(w, d);

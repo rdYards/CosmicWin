@@ -565,4 +565,46 @@ public class LayoutTreeTests
         Assert.Equal("H[S(1*) 2]", Text(tree));
         Assert.False(tree.Drop(2, 2, DropZone.Left));
     }
+
+    // ───────────── Resize with the mouse ─────────────
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    public void MoveEdge_moves_the_border_by_exactly_that_many_pixels(int gap)
+    {
+        var tree = OpenOn(Screen, gap, 1, 2, 3); // H[1 V[2 3]]
+        int right = RectOf(tree, 1).Right, top = RectOf(tree, 3).Top;
+        foreach (int px in new[] { 1, 37, -120, 3, -1 })
+        {
+            Assert.True(tree.MoveEdge(3, Direction.Left, px));
+            Assert.True(tree.MoveEdge(3, Direction.Up, px));
+            right += px;
+            top += px;
+            Assert.Equal(right, RectOf(tree, 1).Right);
+            Assert.Equal(top, RectOf(tree, 3).Top);
+        }
+    }
+
+    [Fact]
+    public void MoveEdge_stops_at_the_minimum_and_ignores_screen_edges()
+    {
+        var tree = Open(1, 2);
+        Assert.True(tree.MoveEdge(1, Direction.Right, 5000));
+        Assert.Equal(1824, RectOf(tree, 1).Right);
+        Assert.False(tree.MoveEdge(1, Direction.Left, 50));
+        Assert.False(tree.MoveEdge(1, Direction.Right, 0));
+        Assert.False(tree.MoveEdge(9, Direction.Right, 50));
+    }
+
+    [Fact]
+    public void CanMoveEdge_is_false_only_at_the_screen_edge()
+    {
+        var tree = Open(1, 2, 3); // H[1 V[2 3]]
+        Assert.True(tree.CanMoveEdge(3, Direction.Left));
+        Assert.True(tree.CanMoveEdge(3, Direction.Up));
+        Assert.False(tree.CanMoveEdge(3, Direction.Right));
+        Assert.False(tree.CanMoveEdge(3, Direction.Down));
+        Assert.False(tree.CanMoveEdge(9, Direction.Left));
+    }
 }
