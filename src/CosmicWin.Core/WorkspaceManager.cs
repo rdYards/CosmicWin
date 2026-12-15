@@ -21,6 +21,9 @@ public class Workspace
     /// </summary>
     public bool TilingEnabled { get; set; } = true;
 
+    /// <summary>The layout text last written to the log, so only changes are logged.</summary>
+    internal string? LastLoggedLayout { get; set; }
+
     /// <summary>True if this is a special overlay scratchpad workspace.</summary>
     public bool IsSpecial { get; init; } = false;
 }
@@ -231,9 +234,9 @@ public sealed class WorkspaceManager
                 // Save current bounds before moving off-screen
                 NativeMethods.GetWindowRect(w.Handle, out var rect);
                 w.Bounds = rect;
-                NativeMethods.SetWindowPos(w.Handle, IntPtr.Zero,
+                NativeMethods.SetWindowPosChecked(w.Handle, IntPtr.Zero,
                     -32000, -32000, rect.Width, rect.Height,
-                    NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING);
+                    NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING, "park workspace");
             }
         }
 
@@ -404,9 +407,9 @@ public sealed class WorkspaceManager
         if (GetActiveWorkspaceIndex(sourceMonitor) != targetWorkspaceIndex)
         {
             NativeMethods.GetWindowRect(hwnd, out var offRect);
-            NativeMethods.SetWindowPos(hwnd, IntPtr.Zero,
+            NativeMethods.SetWindowPosChecked(hwnd, IntPtr.Zero,
                 -32000, -32000, offRect.Width, offRect.Height,
-                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING);
+                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING, "park moved window");
         }
 
         // Retile both workspaces if they're active
@@ -549,9 +552,9 @@ public sealed class WorkspaceManager
                 {
                     NativeMethods.GetWindowRect(w.Handle, out var rect);
                     w.Bounds = rect;
-                    NativeMethods.SetWindowPos(w.Handle, IntPtr.Zero,
+                    NativeMethods.SetWindowPosChecked(w.Handle, IntPtr.Zero,
                         -32000, -32000, rect.Width, rect.Height,
-                        NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING);
+                        NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING, "show workspace");
                 }
             }
             _specialWorkspaceVisible[monitorIndex] = false;
@@ -620,9 +623,9 @@ public sealed class WorkspaceManager
         {
             NativeMethods.GetWindowRect(window.Handle, out var rect);
             window.Bounds = rect;
-            NativeMethods.SetWindowPos(window.Handle, IntPtr.Zero,
+            NativeMethods.SetWindowPosChecked(window.Handle, IntPtr.Zero,
                 -32000, -32000, rect.Width, rect.Height,
-                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING);
+                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOSENDCHANGING, "park window");
         }
 
         Logger.Instance.Info($"Moved window {window.Handle} ({window.ProcessName}) to special workspace on monitor {monIdx}");

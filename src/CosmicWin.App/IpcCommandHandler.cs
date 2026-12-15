@@ -32,6 +32,13 @@ public sealed class IpcCommandHandler
 
     public string Execute(string command)
     {
+        string result = ExecuteCore(command);
+        Logger.Instance.Debug($"Command \"{command.Trim()}\" → {result}");
+        return result;
+    }
+
+    private string ExecuteCore(string command)
+    {
         var parts = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return "ok";
 

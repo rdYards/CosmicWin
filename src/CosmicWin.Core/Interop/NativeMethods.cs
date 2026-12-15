@@ -476,7 +476,7 @@ public static class NativeMethods
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
     // WinEvent hooks
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr SetWinEventHook(
         uint eventMin, uint eventMax, IntPtr hmodWinEventProc,
         WinEventDelegate lpfnWinEventProc,
@@ -542,16 +542,29 @@ public static class NativeMethods
 
     // DeferWindowPos — batch multiple SetWindowPos calls into a single
     // screen update, reducing DWM recomposition passes (major perf win for tiling).
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr BeginDeferWindowPos(int nNumWindows);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr DeferWindowPos(IntPtr hWinPosInfo, IntPtr hWnd,
         IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool EndDeferWindowPos(IntPtr hWinPosInfo);
+
+    /// <summary>
+    /// SetWindowPos that writes a (rate-limited) log line when Windows refuses, for example
+    /// because the window belongs to an elevated program or has just been destroyed.
+    /// </summary>
+    public static bool SetWindowPosChecked(IntPtr hWnd, IntPtr hWndInsertAfter,
+        int x, int y, int cx, int cy, uint flags, string purpose)
+    {
+        if (SetWindowPos(hWnd, hWndInsertAfter, x, y, cx, cy, flags)) return true;
+        int code = Marshal.GetLastPInvokeError();
+        Logger.Instance.Win32($"SetWindowPos ({purpose})", code, hWnd, IsWindow(hWnd) ? null : "window no longer exists");
+        return false;
+    }
 
     // Brightness — used by system menu
     [DllImport("dxva2.dll")]

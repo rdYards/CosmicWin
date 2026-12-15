@@ -62,7 +62,11 @@ public sealed class MouseHook : IDisposable
         if (_hookId != IntPtr.Zero)
             Logger.Instance.Info("Mouse hook installed (SUPER+LMB drag, SUPER+RMB resize)");
         else
-            Logger.Instance.Warn("Failed to install mouse hook");
+        {
+            int code = System.Runtime.InteropServices.Marshal.GetLastPInvokeError();
+            Logger.Instance.Error($"Mouse hook NOT installed: Win32 error {code}, {Logger.DescribeWin32(code)}. " +
+                                  "Drag-to-tile and Win+drag will not work.");
+        }
     }
 
     public void Uninstall()
@@ -89,7 +93,26 @@ public sealed class MouseHook : IDisposable
                (NativeMethods.GetAsyncKeyState(NativeMethods.VK_RWIN) & 0x8000) != 0;
     }
 
+    /// <summary>
+    /// Windows silently removes a low-level hook whose callback is too slow, after which
+    /// shortcuts simply stop working. A slow callback is the only warning there is.
+    /// </summary>
+    private const int SlowHookMs = 200;
+
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { return HookCallbackCore(nCode, wParam, lParam); }
+        finally
+        {
+            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if (ms >= SlowHookMs)
+                Logger.Instance.WarnOnce("slow-mouse-hook", $"The mouse hook took {ms:0} ms to answer (message 0x{wParam.ToInt64():X}). " +
+                    "Windows drops hooks that answer slowly; if shortcuts stop working, this is why.");
+        }
+    }
+
+    private IntPtr HookCallbackCore(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0)
         {

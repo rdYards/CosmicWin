@@ -260,9 +260,11 @@ public sealed class BorderRenderer : IDisposable
                 x, y, w, h,
                 NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
         }
-        catch
+        catch (Exception ex)
         {
-            // Silently handle — window may have been destroyed
+            // The window may have been destroyed; worth one line, not one per frame.
+            Logger.Instance.LogOnce(Logger.Level.DEBUG, "border-move|" + ex.GetType().Name,
+                $"Could not position the active-window border: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -323,9 +325,9 @@ public sealed class BorderRenderer : IDisposable
                 brush.Freeze();
                 return brush;
             }
-            catch
+            catch (Exception ex)
             {
-                // Fall back to solid color
+                Logger.Instance.WarnOnce("border-gradient", $"Border gradient colours could not be read, using a solid colour: {ex.Message}");
             }
         }
 
@@ -341,8 +343,9 @@ public sealed class BorderRenderer : IDisposable
             brush.Freeze(); // Freeze for cross-thread safety and performance
             return brush;
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.Instance.WarnOnce("border-colour|" + hex, $"Border colour \"{hex}\" is not a valid colour, using the default: {ex.Message}");
             var brush = new SolidColorBrush(Colors.MediumPurple);
             brush.Freeze();
             return brush;

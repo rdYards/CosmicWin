@@ -110,10 +110,34 @@ public sealed class KeyboardHook : IDisposable
         Logger.Instance.Info("Low-level keyboard hook installed");
     }
 
+    /// <summary>"d.FocusLeft" → "FocusLeft", "() => d.SwitchToWorkspace(0)" → "SwitchToWorkspace(0)".</summary>
+    public static string ShortName(string? expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression)) return "(action)";
+        string s = expression.Trim();
+        int arrow = s.IndexOf("=>", StringComparison.Ordinal);
+        if (arrow >= 0) s = s[(arrow + 2)..].Trim();
+        int paren = s.IndexOf('(');
+        int dot = (paren >= 0 ? s[..paren] : s).LastIndexOf('.');
+        return dot >= 0 ? s[(dot + 1)..] : s;
+    }
+
+    /// <summary>Wrap an action so each use leaves a line in the log: what was asked, by which keys.</summary>
+    private static Action Traced(string keybindStr, string? actionName, Action action)
+    {
+        string name = ShortName(actionName);
+        return () =>
+        {
+            Logger.Instance.Debug($"Action {name} via {keybindStr}");
+            action();
+        };
+    }
+
     /// <summary>
     /// Register a keybind that triggers an action when pressed.
     /// </summary>
-    public void RegisterKeybind(string keybindStr, Action action)
+    public void RegisterKeybind(string keybindStr, Action action,
+        [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(action))] string? actionName = null)
     {
         var kb = KeybindParser.TryParse(keybindStr);
         if (kb is null)
@@ -129,8 +153,8 @@ public sealed class KeyboardHook : IDisposable
             return;
         }
 
-        _keybindActions[key] = action;
-        Logger.Instance.Debug($"Registered keybind: {keybindStr} → {kb.Value}");
+        _keybindActions[key] = Traced(keybindStr, actionName, action);
+        Logger.Instance.Debug($"Registered keybind: {keybindStr} → {ShortName(actionName)}");
     }
 
     /// <summary>
@@ -155,7 +179,8 @@ public sealed class KeyboardHook : IDisposable
     /// The action fires immediately on first press, then again every ~<see cref="RepeatIntervalMs"/> ms
     /// as long as the key is held. Uses OS key-repeat events for timing (no background timer needed).
     /// </summary>
-    public void RegisterRepeatableKeybind(string keybindStr, Action action)
+    public void RegisterRepeatableKeybind(string keybindStr, Action action,
+        [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(action))] string? actionName = null)
     {
         var kb = KeybindParser.TryParse(keybindStr);
         if (kb is null)
@@ -171,9 +196,9 @@ public sealed class KeyboardHook : IDisposable
             return;
         }
 
-        _keybindActions[key] = action;
+        _keybindActions[key] = Traced(keybindStr, actionName, action);
         _repeatableKeys.Add(key);
-        Logger.Instance.Debug($"Registered repeatable keybind: {keybindStr} → {kb.Value}");
+        Logger.Instance.Debug($"Registered repeatable keybind: {keybindStr} → {ShortName(actionName)}");
     }
 
     /// <summary>
@@ -200,7 +225,26 @@ public sealed class KeyboardHook : IDisposable
 
     }
 
+    /// <summary>
+    /// Windows silently removes a low-level hook whose callback is too slow, after which
+    /// shortcuts simply stop working. A slow callback is the only warning there is.
+    /// </summary>
+    private const int SlowHookMs = 200;
+
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { return HookCallbackCore(nCode, wParam, lParam); }
+        finally
+        {
+            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if (ms >= SlowHookMs)
+                Logger.Instance.WarnOnce("slow-keyboard-hook", $"The keyboard hook took {ms:0} ms to answer (message 0x{wParam.ToInt64():X}). " +
+                    "Windows drops hooks that answer slowly; if shortcuts stop working, this is why.");
+        }
+    }
+
+    private IntPtr HookCallbackCore(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0 && Enabled)
         {

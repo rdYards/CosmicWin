@@ -177,13 +177,24 @@ public sealed class TilingEngine
             foreach (var hwnd in stack.Windows)
             {
                 if (hwnd == stack.Active) continue;
-                NativeMethods.SetWindowPos(hwnd, stack.Active, 0, 0, 0, 0,
+                NativeMethods.SetWindowPosChecked(hwnd, stack.Active, 0, 0, 0, 0,
                     NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE
-                    | NativeMethods.SWP_ASYNCWINDOWPOS);
+                    | NativeMethods.SWP_ASYNCWINDOWPOS, "stack order");
             }
         }
 
+        LogLayout(workspace);
         LayoutChanged?.Invoke(workspace);
+    }
+
+    /// <summary>Write a workspace's layout to the log whenever it differs from the last one written.</summary>
+    private static void LogLayout(Workspace workspace)
+    {
+        string text = LayoutRenderer.ToText(workspace.Layout);
+        if (text == workspace.LastLoggedLayout) return;
+        workspace.LastLoggedLayout = text;
+        Logger.Instance.Debug($"Layout mon={workspace.MonitorIndex} ws={workspace.Id + 1} " +
+                              $"tiling={(workspace.TilingEnabled ? "on" : "off")}: {text}");
     }
 
     /// <summary>Move several windows in one DeferWindowPos batch (one screen update).</summary>
@@ -205,9 +216,17 @@ public sealed class TilingEngine
             }
             if (hdwp != IntPtr.Zero)
             {
-                NativeMethods.EndDeferWindowPos(hdwp);
-                return;
+                if (NativeMethods.EndDeferWindowPos(hdwp)) return;
+                Logger.Instance.Win32($"EndDeferWindowPos ({moves.Count} windows); placing them one by one");
             }
+            else
+            {
+                Logger.Instance.Win32($"DeferWindowPos ({moves.Count} windows); placing them one by one");
+            }
+        }
+        else
+        {
+            Logger.Instance.Win32("BeginDeferWindowPos");
         }
 
         // Batch failed (e.g. a window died mid-batch): fall back to one call per window.
@@ -223,12 +242,12 @@ public sealed class TilingEngine
     /// </summary>
     public static void ApplyWindowPosition(IntPtr hwnd, NativeMethods.RECT rect)
     {
-        NativeMethods.SetWindowPos(hwnd, IntPtr.Zero,
+        NativeMethods.SetWindowPosChecked(hwnd, IntPtr.Zero,
             rect.Left, rect.Top, rect.Width, rect.Height,
             NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE
             | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_ASYNCWINDOWPOS
             | NativeMethods.SWP_NOCOPYBITS | NativeMethods.SWP_FRAMECHANGED
-            | NativeMethods.SWP_NOSENDCHANGING);
+            | NativeMethods.SWP_NOSENDCHANGING, "place tile");
     }
 
     /// <summary>
@@ -271,8 +290,10 @@ public sealed class TilingEngine
                 target.Right + borderRight,
                 target.Bottom + borderBottom);
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.Instance.LogOnce(Logger.Level.DEBUG, "dwmframe|" + ex.GetType().Name,
+                $"Could not read the frame of [{hwnd}], using the plain rectangle: {ex.GetType().Name}: {ex.Message}");
             return target;
         }
     }
