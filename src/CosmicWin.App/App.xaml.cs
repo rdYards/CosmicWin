@@ -34,6 +34,7 @@ public partial class App : Application
     private IntPtr _nativeDragHwnd;
     private NativeMethods.RECT _nativeDragStart;
     private DragGesture _nativeDragGesture;
+    private int _nativeDragPreviews;
     private bool _tabRefreshQueued;
     private WindowRuleEngine _windowRuleEngine = null!;
     private IpcServer _ipcServer = null!;
@@ -401,7 +402,7 @@ public partial class App : Application
         {
             _mouseHook.Uninstall();
             _borderRenderer.Hide();
-            _dragTimer?.Stop();
+            StopFollowingDrag();
             _dropPreview.Hide();
             _stackTabs.HideAll();
         }
@@ -498,23 +499,45 @@ public partial class App : Application
         _nativeDragGesture = default;
         NativeMethods.GetWindowRect(hwnd, out _nativeDragStart);
 
+        _nativeDragPreviews = 0;
+        _mouseHook.PointerFollower = PreviewNativeDrag;
         _dragTimer ??= CreateDragTimer();
         _dragTimer.Start();
     }
 
     private DispatcherTimer CreateDragTimer()
     {
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        // Not the default priority: that one waits until no window events are left, and a
+        // window being dragged never stops sending them.
+        var timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(40) };
         timer.Tick += (_, _) =>
         {
             if (_nativeDragHwnd == IntPtr.Zero) { timer.Stop(); return; }
             var gesture = ReadDragGesture();
             if (gesture.Kind == DragKind.Resize)
                 FollowBorderDrag(_nativeDragHwnd, gesture, finished: false);
-            else if (gesture.Kind == DragKind.Move && NativeMethods.GetCursorPos(out var pt))
-                _dragTile.Preview(_nativeDragHwnd, pt.X, pt.Y);
+            else
+                PreviewNativeDrag(); // for touch and pen, which the mouse hook does not see
         };
         return timer;
+    }
+
+    /// <summary>Show where the window being dragged by its title bar would land.</summary>
+    private void PreviewNativeDrag()
+    {
+        if (_nativeDragHwnd == IntPtr.Zero || ReadDragGesture().Kind != DragKind.Move
+            || !NativeMethods.GetCursorPos(out var pt)) return;
+        // Win pressed along the way: letting go of it must not open the Start menu.
+        if (KeyboardHook.IsSuperHeld) KeyboardHook.NoteSuperUsed();
+        _dragTile.Preview(_nativeDragHwnd, pt.X, pt.Y);
+        _nativeDragPreviews++;
+    }
+
+    private void StopFollowingDrag()
+    {
+        _dragTimer?.Stop();
+        if (_mouseHook != null) _mouseHook.PointerFollower = null;
+        _nativeDragHwnd = IntPtr.Zero;
     }
 
     /// <summary>
@@ -552,10 +575,10 @@ public partial class App : Application
     /// <summary>The user let go: keep the new size, or tile the window where it was dropped.</summary>
     private void OnWindowDragEnd(IntPtr hwnd)
     {
-        _dragTimer?.Stop();
         bool tracked = _nativeDragHwnd == hwnd && hwnd != IntPtr.Zero;
         var gesture = tracked ? ReadDragGesture() : default;
-        _nativeDragHwnd = IntPtr.Zero;
+        StopFollowingDrag();
+        if (tracked) Logger.Instance.Debug($"Window {hwnd} let go: {gesture.Kind}, preview updated {_nativeDragPreviews} times");
         if (!tracked || _paused || _shuttingDown)
         {
             _dropPreview.Hide();

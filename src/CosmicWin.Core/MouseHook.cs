@@ -42,6 +42,14 @@ public sealed class MouseHook : IDisposable
     private const int ClickTolerance = 4;
 
     private Gesture? _gesture;
+
+    /// <summary>
+    /// Set while a window is dragged by its title bar: runs after each pointer move. Timers
+    /// will not do for that, since Windows and WPF hold them back while a moving window
+    /// floods this thread with events.
+    /// </summary>
+    public Action? PointerFollower { get; set; }
+
     private NativeMethods.POINT _latestPoint;
     private bool _moveQueued;
 
@@ -127,6 +135,9 @@ public sealed class MouseHook : IDisposable
         {
             int msg = wParam.ToInt32();
             var mouseInfo = Marshal.PtrToStructure<NativeMethods.MSLLHOOKSTRUCT>(lParam);
+
+            if (msg == NativeMethods.WM_MOUSEMOVE && _gesture == null && PointerFollower != null)
+                QueueMove(mouseInfo.pt);
 
             // Fast path: if no action is in progress and SUPER is not down, pass immediately
             if (_gesture == null && !IsSuperDown())
@@ -223,6 +234,7 @@ public sealed class MouseHook : IDisposable
         {
             _moveQueued = false;
             if (_gesture is { } gesture) Follow(gesture, _latestPoint);
+            else PointerFollower?.Invoke();
         });
     }
 
