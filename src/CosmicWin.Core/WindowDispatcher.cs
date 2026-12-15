@@ -905,11 +905,9 @@ public sealed class WindowDispatcher
     {
         try
         {
-            // CosmicWin runs elevated (requireAdministrator). Browsers and other apps
-            // detect an elevated parent and immediately exit if launched directly via
-            // ShellExecute, causing the "opens and closes instantly" effect.
-            // Routing URLs through explorer.exe (which always runs at medium integrity)
-            // correctly hands off to the default handler at normal privilege level.
+            // A URL or protocol ("https://…", "ms-settings:") with no arguments is handed to
+            // explorer.exe, which opens it with the default handler; anything else is started
+            // through the shell at the same (unelevated) level as CosmicWin.
             bool isUrl = command.IndexOf("://", StringComparison.Ordinal) >= 0
                       || command.EndsWith(":", StringComparison.Ordinal)
                          && !command.Contains('\\') && !command.Contains('/');
