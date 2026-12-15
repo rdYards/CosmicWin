@@ -83,7 +83,7 @@ public sealed class WindowRuleEngine
             if (rule.Size.HasValue) result.Size = rule.Size.Value;
             if (rule.Move.HasValue) result.Move = rule.Move.Value;
 
-            Logger.Instance.Debug($"Window rule matched: [{window.ProcessName}] {window.Title}");
+            Logger.Instance.Debug($"Window rule matched: [{window.ProcessName}] {window.Handle}");
         }
         return result;
     }

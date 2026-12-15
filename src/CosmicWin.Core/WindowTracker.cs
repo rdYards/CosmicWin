@@ -45,7 +45,9 @@ public class ManagedWindow
         Title = NativeMethods.GetWindowTitle(Handle);
     }
 
-    public override string ToString() => $"[{Handle}] {Title} WS={WorkspaceId} Mon={MonitorIndex}";
+    // Used in log lines. Deliberately the process name, not the title: captions can hold
+    // document names, mail subjects or browser tabs, and logs get shared for bug reports.
+    public override string ToString() => $"[{Handle}] {ProcessName} WS={WorkspaceId} Mon={MonitorIndex}";
 }
 
 /// <summary>
@@ -516,7 +518,7 @@ public sealed class WindowTracker : IDisposable
             title.Contains("Picture-in-Picture", StringComparison.OrdinalIgnoreCase) ||
             title.Contains("Bild-im-Bild", StringComparison.OrdinalIgnoreCase))
         {
-            Logger.Instance.Debug($"PiP window excluded: [{hwnd}] {title}");
+            Logger.Instance.Debug($"PiP window excluded: [{hwnd}]");
             return true;
         }
 
