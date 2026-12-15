@@ -40,6 +40,7 @@ on, and tag again. The dry run below catches most problems before any tag exists
 | `CosmicWin-Setup-X.Y.Z.exe` | Per-user installer (Inno Setup, [`installer/cosmicwin.iss`](../installer/cosmicwin.iss)). No administrator rights; installs to `%LOCALAPPDATA%\Programs\CosmicWin`, adds a Start menu entry and an entry under Installed apps. Includes the .NET runtime. |
 | `CosmicWin-X.Y.Z-win-x64-self-contained.zip` | Portable folder, nothing to install. |
 | `CosmicWin-X.Y.Z-win-x64.zip` | Small portable folder; needs the .NET 11 Desktop Runtime. |
+| `CosmicWin-X.Y.Z.spdx.json` | Software bill of materials (SPDX): every component inside the installer and the self-contained zip, with versions. |
 | `SHA256SUMS` | Checksums of the files above. |
 
 Every file gets a [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations),
@@ -63,7 +64,10 @@ if it wrote anything machine-wide.
   else would be resolved, or if a package has a known vulnerability. After changing a
   package reference, run `dotnet restore --force-evaluate` and commit the lock files.
 - Inno Setup is the copy on the runner image; nothing is downloaded and run at release time
-  except komac for winget, which is checked against a fixed SHA-256.
+  except komac for winget, which is checked against a fixed SHA-256, and the SBOM scanner
+  (syft, fixed version), which runs in its own job with a read-only token and no secrets.
+- [`codeql.yml`](../.github/workflows/codeql.yml) analyses the C# source and the workflows
+  on every push, pull request and once a week.
 - `publish` and `winget` run in the `release` environment, which only accepts tags
   matching `v*`. Add yourself as required reviewer there (Settings > Environments) if every
   release should wait for a click. Keep `WINGET_TOKEN` there as an environment secret, from
