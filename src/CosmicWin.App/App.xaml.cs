@@ -65,7 +65,7 @@ public partial class App : Application
         {
             Logger.Initialize();
             Logger.Instance.Info("═══════════════════════════════════════");
-            Logger.Instance.Info("CosmicWin starting...");
+            Logger.Instance.Info($"CosmicWin {AppVersion} starting (process {Environment.ProcessId})...");
 
             // CLI client mode: "dispatch ...", "get ...", "reload", "version" are sent to
             // the running instance over the named pipe.
@@ -73,6 +73,15 @@ public partial class App : Application
             if (cmdArgs.Length > 1 && IpcCommandHandler.IsCliVerb(cmdArgs[1]))
             {
                 IpcCommandHandler.RunCliClient(cmdArgs.Skip(1));
+                Shutdown(0);
+                return;
+            }
+
+            // "--export-diagnostics": write the bug-report zip and leave. Works whether or
+            // not CosmicWin is running, for when it will not start at all.
+            if (cmdArgs.Skip(1).Any(a => a.Equals("--export-diagnostics", StringComparison.OrdinalIgnoreCase)))
+            {
+                ExportDiagnosticsStandalone(showResult: true);
                 Shutdown(0);
                 return;
             }
@@ -93,6 +102,12 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
+
+            _sessionMarkerPath = MarkerPath;
+            _previousUncleanSession = SessionMarker.Begin(_sessionMarkerPath, DateTime.Now);
+            if (_previousUncleanSession != null)
+                Logger.Instance.Warn($"The previous session ({_previousUncleanSession}) did not exit cleanly: " +
+                                     "it crashed, was killed, or Windows shut down before it could finish.");
 
             // Hooks and tiling would act on the wrong desktop inside a remote session.
             if (SessionHelper.IsRemoteSession())
@@ -221,13 +236,19 @@ public partial class App : Application
             _configManager.ConfigError += error => Dispatcher.BeginInvoke(() => NotifyConfigProblem(error));
             _configManager.StartWatching();
 
+            LogSessionHeader("startup");
             Logger.Instance.Info("CosmicWin started successfully");
         }
         catch (Exception ex)
         {
             Logger.Instance.Error("Fatal error during startup", ex);
-            MessageBox.Show($"CosmicWin failed to start:\n{ex.Message}", "CosmicWin",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            LogSessionHeader("startup failed");
+            var answer = MessageBox.Show(
+                $"CosmicWin failed to start:\n{ex.GetType().Name}: {ex.Message}\n\n" +
+                $"Details are in the log:\n{Logger.GetDefaultLogPath()}\n\n" +
+                "Save a diagnostics file to your Desktop now, to attach to a bug report?",
+                "CosmicWin", MessageBoxButton.YesNo, MessageBoxImage.Error);
+            if (answer == MessageBoxResult.Yes) ExportDiagnosticsStandalone(showResult: false);
             Shutdown(1);
         }
     }
@@ -265,7 +286,11 @@ public partial class App : Application
             Logger.Instance.Error("Error during shutdown", ex);
         }
 
-        Logger.Instance.Info("CosmicWin stopped");
+        // Only a session that got as far as writing its marker removes it: a second launch
+        // or a CLI call must not hide the crash of the instance that is (or was) running.
+        if (_sessionMarkerPath != null) SessionMarker.End(_sessionMarkerPath);
+
+        Logger.Instance.Info($"CosmicWin stopped (exit code {e.ApplicationExitCode})");
         Logger.Instance.Dispose();
 
         base.OnExit(e);
@@ -590,7 +615,8 @@ public partial class App : Application
                 RetileAll();
                 if (!_quietReload) Notify("Config reloaded");
                 _quietReload = false;
-                Logger.Instance.Info("Config reload applied to all subsystems");
+                Logger.Instance.Info("Config reload applied to all subsystems. Settings that differ from the defaults:\n" +
+                                     SystemReport.NonDefaultSettings(config));
             }
             catch (Exception ex)
             {
@@ -645,6 +671,7 @@ public partial class App : Application
             // give new monitors workspaces and rescue windows from removed ones.
             _workspaceManager.ReconcileMonitors();
             RetileAll();
+            LogSessionHeader("monitors changed");
         });
     }
 

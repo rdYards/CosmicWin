@@ -163,55 +163,6 @@ public partial class App
         }
     }
 
-    // ──────────────── Diagnostics ────────────────
-
-    /// <summary>
-    /// Put a zip with the recent log, the config and a system description on the Desktop
-    /// and show it in Explorer, ready to attach to a bug report. Nothing is sent anywhere.
-    /// </summary>
-    private void ExportDiagnostics() => Guarded("export diagnostics", () =>
-    {
-        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-        string zip = DiagnosticsExporter.Export(
-            desktop, Logger.GetDefaultLogPath(), _configManager.ConfigPath,
-            DescribeSystem(), profile, DateTime.Now);
-
-        Logger.Instance.Info("Diagnostics exported");
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zip}\"") { UseShellExecute = true });
-        Notify("Diagnostics saved to your Desktop: " + System.IO.Path.GetFileName(zip));
-    });
-
-    private string DescribeSystem()
-    {
-        var sb = new System.Text.StringBuilder();
-        var version = typeof(App).Assembly.GetName().Version;
-        sb.AppendLine($"CosmicWin      {version?.ToString(3)}");
-        sb.AppendLine($"Windows        {Environment.OSVersion.VersionString} ({(Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit")})");
-        sb.AppendLine($".NET           {Environment.Version}");
-        sb.AppendLine($"Program folder {AppContext.BaseDirectory}");
-        sb.AppendLine($"Config file    {_configManager.ConfigPath}");
-        sb.AppendLine($"Config problem {_configManager.LoadError ?? "none"}");
-        sb.AppendLine($"Instance       {Environment.GetEnvironmentVariable("COSMICWIN_INSTANCE") ?? "(default)"}");
-        sb.AppendLine($"Paused         {_paused}");
-        sb.AppendLine($"Start at logon {AutostartManager.IsEnabled()}");
-        sb.AppendLine($"Workspace mode {_configManager.Current.General.WorkspaceMode}, {_configManager.Current.General.WorkspaceCount} per monitor");
-        sb.AppendLine();
-        sb.AppendLine("Monitors");
-        foreach (var mon in _monitorManager.Monitors)
-        {
-            var ws = _workspaceManager.GetActiveWorkspace(mon.Index);
-            sb.AppendLine($"  {mon.Index}: {mon.Bounds.Width}x{mon.Bounds.Height} at ({mon.Bounds.Left},{mon.Bounds.Top}), " +
-                          $"work area {mon.EffectiveWorkArea.Width}x{mon.EffectiveWorkArea.Height} at ({mon.EffectiveWorkArea.Left},{mon.EffectiveWorkArea.Top}), " +
-                          $"scaling {mon.ScaleFactor * 100:0}%");
-            if (ws != null)
-                sb.AppendLine($"     workspace {ws.Id + 1}, tiling {(ws.TilingEnabled ? "on" : "off")}, {ws.Windows.Count} window(s), " +
-                              $"layout {CosmicWin.Layout.LayoutRenderer.ToText(ws.Layout)}");
-        }
-        return sb.ToString();
-    }
-
     private static MenuItem MenuAction(string header, Action action)
     {
         var item = new MenuItem { Header = header };
