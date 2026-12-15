@@ -42,7 +42,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Fixed
 
-- The drop preview did not show up when a window was dragged by its title bar without `Win`.
+- The drop preview did not show up when a window was dragged by its title bar without `Win`,
+  also with "Show window contents while dragging" switched off in Windows.
   Pressing `Win` during such a drag no longer opens the Start menu.
 - Shortcuts kept working for only two seconds while `Win` stayed held; after that the
   key went to the program in front and `Win` had to be pressed again.

@@ -44,9 +44,8 @@ public sealed class MouseHook : IDisposable
     private Gesture? _gesture;
 
     /// <summary>
-    /// Set while a window is dragged by its title bar: runs after each pointer move. Timers
-    /// will not do for that, since Windows and WPF hold them back while a moving window
-    /// floods this thread with events.
+    /// Set while a window is dragged by its title bar: runs after each pointer move, so
+    /// the preview follows the pointer even when the window itself does not.
     /// </summary>
     public Action? PointerFollower { get; set; }
 

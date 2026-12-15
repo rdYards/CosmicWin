@@ -34,6 +34,7 @@ public partial class App : Application
     private IntPtr _nativeDragHwnd;
     private NativeMethods.RECT _nativeDragStart;
     private DragGesture _nativeDragGesture;
+    private NativeMethods.POINT? _nativeDragPointer;
     private int _nativeDragPreviews;
     private long _lastNativePreviewTick;
     private bool _dragSnappingOff;
@@ -526,6 +527,7 @@ public partial class App : Application
         _nativeDragGesture = default;
         NativeMethods.GetWindowRect(hwnd, out _nativeDragStart);
 
+        _nativeDragPointer = NativeMethods.GetCursorPos(out var grabbedAt) && !IsOnBorder(hwnd, grabbedAt) ? grabbedAt : null;
         _nativeDragPreviews = 0;
         Logger.Instance.Debug($"Window {hwnd} grabbed");
         _mouseHook.PointerFollower = PreviewNativeDrag;
@@ -535,8 +537,7 @@ public partial class App : Application
 
     private DispatcherTimer CreateDragTimer()
     {
-        // Not the default priority: that one waits until no window events are left, and a
-        // window being dragged never stops sending them.
+        // Not the default priority: that one waits while window events are coming in.
         var timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(40) };
         timer.Tick += (_, _) =>
         {
@@ -553,16 +554,36 @@ public partial class App : Application
     /// <summary>Show where the window being dragged by its title bar would land.</summary>
     private void PreviewNativeDrag()
     {
-        if (_nativeDragHwnd == IntPtr.Zero || ReadDragGesture().Kind != DragKind.Move
-            || !NativeMethods.GetCursorPos(out var pt)) return;
+        if (_nativeDragHwnd == IntPtr.Zero || !NativeMethods.GetCursorPos(out var pt)) return;
+        var kind = ReadDragGesture().Kind;
+        if (kind == DragKind.Resize || (kind == DragKind.None && !PointerDragsWindow(pt))) return;
         _lastNativePreviewTick = Environment.TickCount64;
         _dragTile.Preview(_nativeDragHwnd, pt.X, pt.Y);
         _nativeDragPreviews++;
     }
 
     /// <summary>
-    /// The events of the moving window itself carry the preview: they arrive when nothing
-    /// else does. The pointer and the timer add the last bit after the window stops.
+    /// The window has not moved, but is it being dragged? With "Show window contents while
+    /// dragging" switched off in Windows it stays put until the user lets go, so the pointer
+    /// has to tell. Only for the preview: what happens on release goes by the window itself.
+    /// </summary>
+    private bool PointerDragsWindow(NativeMethods.POINT now)
+    {
+        const int clickTolerance = 4;
+        return _nativeDragPointer is { } start
+            && (Math.Abs(now.X - start.X) > clickTolerance || Math.Abs(now.Y - start.Y) > clickTolerance)
+            && !NativeMethods.IsResizeCursor();
+    }
+
+    /// <summary>Windows are grabbed for resizing just outside their visible edge.</summary>
+    private static bool IsOnBorder(IntPtr hwnd, NativeMethods.POINT pt)
+    {
+        var r = NativeMethods.GetExtendedFrameBounds(hwnd);
+        return r.Width > 0 && (pt.X <= r.Left || pt.X >= r.Right - 1 || pt.Y < r.Top || pt.Y >= r.Bottom - 1);
+    }
+
+    /// <summary>
+    /// Keep the preview up with the moving window, at most once per screen refresh.
     /// </summary>
     private void OnTrackedWindowMoved(IntPtr hwnd)
     {

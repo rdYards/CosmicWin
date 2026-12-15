@@ -32,8 +32,7 @@ public sealed class BorderRenderer : IDisposable
     private int _lastRegionW;
     private int _lastRegionH;
 
-    // Following every event of a window that is being dragged takes longer than Windows needs
-    // to send the next one, and then this thread gets to nothing else until the drag is over.
+    // More often than the screen is redrawn is of no use, and a moving window sends far more events.
     private const long MinUpdateMs = 16;
     private long _lastUpdateTick;
     private bool _updateQueued;

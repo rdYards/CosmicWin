@@ -838,8 +838,7 @@ public sealed class WindowTracker : IDisposable
 
             if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
             {
-                // At once: the events of the moving window follow on its heels, and anything
-                // queued behind them may have to wait until the drag is over.
+                // At once, so the window is measured before it moves.
                 WindowMoveSizeStart?.Invoke(hwnd);
                 return;
             }

@@ -164,6 +164,7 @@ public static class NativeMethods
     public const uint SPI_GETFOREGROUNDLOCKTIMEOUT = 0x2000;
     public const uint SPI_SETFOREGROUNDLOCKTIMEOUT = 0x2001;
     public const uint SPIF_SENDCHANGE = 0x0002;
+    private const uint SPI_GETDRAGFULLWINDOWS = 0x0026;
     private const uint SPI_GETDOCKMOVING = 0x0090;
     private const uint SPI_SETDOCKMOVING = 0x0091;
 
@@ -735,6 +736,42 @@ public static class NativeMethods
     /// <summary>Put back the timeout <see cref="DisableForegroundLockTimeout"/> replaced.</summary>
     public static bool RestoreForegroundLockTimeout(uint milliseconds) =>
         SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, new IntPtr(milliseconds), SPIF_SENDCHANGE);
+
+    /// <summary>
+    /// "Show window contents while dragging". When off, a dragged or resized window stays
+    /// where it is, with only a frame following the pointer, until the user lets go.
+    /// </summary>
+    public static bool? GetDragFullWindows()
+    {
+        uint on = 0;
+        return SystemParametersInfo(SPI_GETDRAGFULLWINDOWS, 0, ref on, 0) ? on != 0 : null;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CURSORINFO
+    {
+        public int cbSize;
+        public int flags;
+        public IntPtr hCursor;
+        public POINT ptScreenPos;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorInfo(ref CURSORINFO info);
+
+    [DllImport("user32.dll", EntryPoint = "LoadCursorW")]
+    private static extern IntPtr LoadCursor(IntPtr instance, IntPtr name);
+
+    /// <summary>Is the pointer one of the double arrows Windows shows while a border is dragged?</summary>
+    public static bool IsResizeCursor()
+    {
+        var info = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
+        if (!GetCursorInfo(ref info) || info.hCursor == IntPtr.Zero) return false;
+        for (int id = 32642; id <= 32645; id++) // IDC_SIZENWSE, IDC_SIZENESW, IDC_SIZEWE, IDC_SIZENS
+            if (LoadCursor(IntPtr.Zero, id) == info.hCursor) return true;
+        return false;
+    }
 
     /// <summary>
     /// Whether Windows snaps a window that is dragged to the edge of the screen. Null when
