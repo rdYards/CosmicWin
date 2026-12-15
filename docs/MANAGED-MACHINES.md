@@ -11,11 +11,12 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Global low-level mouse hook | `Win`+drag to move/resize tiles; only acts while `Win` is held | `SetWindowsHookEx(WH_MOUSE_LL)` |
 | Synthesizes key presses | The hook holds the `Win` key back to detect shortcuts, then replays a lone `Win` tap (Start menu) and any `Win+key` combo it does not own, so Windows shortcuts keep working | `keybd_event` |
 | Watches window create/destroy/focus/move events | Know what to tile, and where a dragged window was dropped | `SetWinEventHook` (out-of-context) |
-| Reads other windows' captions | Labels on the tab strip of a stack; window titles are shown on screen and appear in the local log file next to window events; they are never sent anywhere | `GetWindowText` |
+| Reads other windows' captions | Labels on the tab strip of a stack and matching window rules. Titles are shown on screen only: the log names programs by process name, never by title | `GetWindowText` |
 | Draws small borderless windows of its own | Active-window border, tab strip above a stack, translucent drop preview while dragging. None of them takes keyboard focus | WPF windows with `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` |
 | Moves, resizes, shows and hides other apps' windows | Tiling and workspaces | `SetWindowPos`, `ShowWindow` |
 | Per-user named pipe `\\.\pipe\cosmicwin-ipc` | `cosmicwinctl` CLI | ACL: current user only |
-| Reads/writes `%APPDATA%\CosmicWin\` | Config and log | |
+| Reads/writes `%APPDATA%\CosmicWin\` | Config and log. The log is capped at 2 MB plus one previous file | |
+| Writes a zip to your Desktop, only when you click "Export diagnostics…" | Recent log, config file and a system description for a bug report, with your profile path replaced by `%USERPROFILE%`. It is not sent anywhere | |
 | Optional `HKCU\…\CurrentVersion\Run\CosmicWin` value | Start at logon, off by default | |
 | Named mutex `Local\CosmicWin-…` | Refuse to start a second copy in the same session | `CreateMutex` |
 | Sets `ForegroundLockTimeout` to 0 for the session | Reliable keyboard focus switching | `SystemParametersInfo` (not persisted) |

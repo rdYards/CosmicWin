@@ -130,6 +130,15 @@ Differences from COSMIC that come from Windows itself:
 inline. Changes apply as soon as the file is saved. If a saved file has a mistake, CosmicWin
 says so in a notification, keeps the settings it had and leaves your file alone.
 
+### Reporting a problem
+
+Right-click the tray icon and choose **Export diagnostics…**. A zip appears on your Desktop
+with the recent log, your config file and a short description of your system (version,
+Windows, monitors). Attach it to an
+[issue](https://github.com/rdYards/CosmicWin/issues). The log names programs, not window
+titles, and your user-folder path is replaced by `%USERPROFILE%`; the config file is included
+as you wrote it.
+
 ### Everyday behaviour
 
 - **First start**: nothing to set up. The windows you have open are tiled, and a
