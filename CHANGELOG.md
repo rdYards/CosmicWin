@@ -13,6 +13,9 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
   switch off program launching (`DisableLaunch`), the command pipe (`DisableIpc`), start at
   sign-in (`DisableAutostart`) and alternative config locations (`DisableConfigOverride`).
   CosmicWin only reads them; the log's session header lists the ones in force.
+- For IT deployment, the installer accepts `/ALLUSERS` from an elevated deployment tool and
+  then installs under Program Files for every user. Run normally it is per-user as before
+  and never asks for administrator rights.
 
 ### Changed
 
