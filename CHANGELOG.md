@@ -7,13 +7,6 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
-### Fixed
-
-- A window made fullscreen with `Win+F` no longer stays on top of everything. It covers the
-  taskbar while you use it, and other windows come in front of it once they get the focus.
-  Quitting CosmicWin no longer leaves it stuck on top either.
-- Windows stacked with an always-on-top window no longer become always on top themselves.
-
 ## [2.0.1] - 2026-12-15
 
 ### Changed
@@ -22,6 +15,13 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
   Colors) and follows it when it changes. Stack tabs, the drop preview and the resize arrows
   are tinted to match. This is `border_active = "auto"` in the config file. Colours you set
   yourself are kept; a file that still has the old default colours is read as `"auto"`.
+
+### Fixed
+
+- A window made fullscreen with `Win+F` no longer stays on top of everything. It covers the
+  taskbar while you use it, and other windows come in front of it once they get the focus.
+  Quitting CosmicWin no longer leaves it stuck on top either.
+- Windows stacked with an always-on-top window no longer become always on top themselves.
 
 ## [2.0.0] - 2026-12-15
 
