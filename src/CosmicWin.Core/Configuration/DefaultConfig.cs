@@ -7,7 +7,7 @@ public static class DefaultConfig
 {
     public const string Content = """
 # CosmicWin configuration
-# COSMIC-style tiling window management for Windows
+# Tiling window management for Windows. Just tiling.
 #
 # This file is auto-reloaded when saved. No restart needed.
 # Location: %APPDATA%\CosmicWin\cosmicwin.toml

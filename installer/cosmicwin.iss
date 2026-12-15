@@ -71,7 +71,7 @@ Name: "autostart"; Description: "Start CosmicWin when I sign in to Windows"; Fla
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\CosmicWin"; Filename: "{app}\CosmicWin.exe"; Comment: "COSMIC-style tiling for Windows"
+Name: "{autoprograms}\CosmicWin"; Filename: "{app}\CosmicWin.exe"; Comment: "Tiling for Windows. Just tiling."
 
 [Registry]
 ; The same value the tray menu's "Start at logon" writes, so the two stay in step.

@@ -38,6 +38,9 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
   the resize key is changed. The old `resize_left`, `resize_right`, `resize_up` and
   `resize_down` settings are ignored; their lines can be deleted from the config file.
   `Win+Ctrl+Left/Right` goes back to Windows, which uses it to switch virtual desktops.
+- CosmicWin is now described as what it is: a tiling window manager that only tiles and
+  runs anywhere, managed enterprise PCs included. The layout model and default keys still
+  follow the COSMIC desktop.
 - The arguments of `[[launch]]` entries are no longer written to the log, and are removed
   from the config copy in a diagnostics export.
 

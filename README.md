@@ -5,19 +5,24 @@
   </picture>
 </p>
 
-<p align="center"><strong>COSMIC-style tiling for Windows. No admin rights.</strong></p>
+<p align="center"><strong>Tiling for Windows. Just tiling. Runs anywhere, enterprise PCs included.</strong></p>
 
 # CosmicWin
 
-**COSMIC-style tiling for Windows 10 and 11.** A keyboard-driven tiling window manager that
-aims to bring the tiling experience of the [COSMIC desktop](https://system76.com/cosmic) to
-Windows: auto-tiling per workspace, window stacks, tree-aware move and swap, and drag-to-tile.
+**A tiling window manager for Windows 10 and 11 that only tiles.** It arranges your app
+windows side by side as they open and lets you move, resize, stack and swap them from the
+keyboard or by dragging. Everything else stays with Windows: the taskbar, the Start menu,
+virtual desktops, and every shortcut CosmicWin does not use.
 
-It runs as an ordinary user process (no administrator rights, no drivers), so
-it can be used on managed work machines. See
-[docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) for exactly what it touches.
+**It runs wherever Windows runs, managed enterprise PCs included.** CosmicWin is an ordinary
+user process: no administrator rights, no drivers, no services, no changes to system
+settings. [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) lists exactly what it
+touches, for you or for your IT department.
 
-> **Status: early.** The COSMIC tiling model below is implemented and its layout logic is
+The layout model and the default keys follow the tiling of the
+[COSMIC desktop](https://system76.com/cosmic), so it feels familiar if you tile on Linux.
+
+> **Status: early.** The tiling model below is implemented and its layout logic is
 > covered by tests, but the Windows side has had little real-world use yet.
 
 CosmicWin is an independent project. It is not affiliated with or endorsed by System76 or
@@ -46,6 +51,8 @@ Once the files exist, delete this comment's opening and closing lines to show th
 - **Automatic tiling**: each new window splits the focused tile along its longer side.
   Tiles live in a tree of rows and columns that can hold any number of windows, with
   configurable gaps. Tiling can be switched off per workspace, and single windows can float.
+- **Resizing**: hold `SUPER+R` and press an arrow to grow the focused window on that side,
+  `SUPER+SHIFT+R` to shrink it, or `SUPER`+right-drag a tile border.
 - **Stacks**: turn a tile into a stack and the windows in it share the space, with a tab
   strip on top. New windows opened while a stack is focused join it as tabs.
 - **Tree-aware move**: moving a window trades places with its neighbour, joins the

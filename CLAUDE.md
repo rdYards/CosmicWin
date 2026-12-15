@@ -1,7 +1,8 @@
 # CosmicWin
 
-COSMIC-style tiling window manager for Windows 10/11 (C# / .NET 11 / WPF / Win32), runs
-unelevated on managed PCs. Started as a fork of IIPikx/hyprwin (credited in README
+Tiling window manager for Windows 10/11 that only tiles and runs anywhere, managed
+enterprise PCs included (C# / .NET 11 / WPF / Win32, unelevated). The layout model and
+default keys follow the COSMIC desktop. Started as a fork of IIPikx/hyprwin (credited in README
 and LICENSE; keep those credits).
 
 ## Layout
@@ -39,7 +40,7 @@ a line under `## [Unreleased]` in `CHANGELOG.md`. Steps are in `docs/RELEASING.m
 ## Rules
 
 - Scope is tiling only. Do not add shell replacements (bars, menus, launchers) or a settings
-  window. The tray menu's Settings submenu is the only settings UI: a few quick toggles that
+  window. Workspaces are Windows' own virtual desktops: follow them, never rebuild them. The tray menu's Settings submenu is the only settings UI: a few quick toggles that
   edit single values in the TOML file through `ConfigEditor` (never rewrite the whole file);
   the Windows taskbar and Start menu stay in charge and unbound Win+key combos must keep
   reaching Windows (see `KeyboardHook`).
