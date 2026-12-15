@@ -159,6 +159,26 @@ jobs:
           $un = Start-Process (Get-ChildItem "$dir\unins*.exe")[0].FullName -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
           if ($un.ExitCode -ne 0) { throw "uninstall exited with $($un.ExitCode)" }
           if (Test-Path "$dir\CosmicWin.exe") { throw 'uninstall left CosmicWin.exe behind' }
+      - name: Check the installer's machine-wide mode (/ALLUSERS, for IT deployment)
+        shell: pwsh
+        run: |
+          # The runner is elevated, as a deployment tool would be. The installer must then
+          # register for the machine and leave the installing account's HKCU alone.
+          $dir = Join-Path $env:RUNNER_TEMP 'cosmicwin-allusers-test'
+          $setup = Start-Process "release\CosmicWin-Setup-$env:VERSION.exe" -Wait -PassThru `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS', "/DIR=`"$dir`""
+          if ($setup.ExitCode -ne 0) { throw "setup /ALLUSERS exited with $($setup.ExitCode)" }
+          if (-not (Test-Path "$dir\CosmicWin.exe")) { throw 'CosmicWin.exe was not installed' }
+          if (-not (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+              Where-Object DisplayName -eq 'CosmicWin')) { throw 'no machine-wide uninstall entry' }
+          if (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+              Where-Object DisplayName -eq 'CosmicWin') { throw '/ALLUSERS wrote a per-user uninstall entry' }
+          if ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).CosmicWin) {
+            throw '/ALLUSERS wrote a logon entry for the installing account'
+          }
+          $un = Start-Process (Get-ChildItem "$dir\unins*.exe")[0].FullName -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          if ($un.ExitCode -ne 0) { throw "uninstall exited with $($un.ExitCode)" }
+          if (Test-Path "$dir\CosmicWin.exe") { throw 'uninstall left CosmicWin.exe behind' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ needs.validate.outputs.sha }}
