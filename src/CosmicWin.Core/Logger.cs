@@ -27,26 +27,43 @@ public sealed class Logger : IDisposable
     private Logger(string logPath)
     {
         _logPath = logPath;
-        var dir = Path.GetDirectoryName(logPath)!;
-        if (!Directory.Exists(dir))
-            Directory.CreateDirectory(dir);
+        try
+        {
+            var dir = Path.GetDirectoryName(logPath)!;
+            if (!Directory.Exists(dir))
+                Directory.CreateDirectory(dir);
 
-        if (File.Exists(logPath) && new FileInfo(logPath).Length >= MaxFileBytes)
-            MoveToPrevious();
+            if (File.Exists(logPath) && new FileInfo(logPath).Length >= MaxFileBytes)
+                MoveToPrevious();
+        }
+        catch { /* Open() below decides whether logging is possible at all */ }
 
         _writer = Open();
     }
+
+    /// <summary>False when the log file could not be opened; the app then runs without a log.</summary>
+    public bool IsWritable => !ReferenceEquals(_writer, StreamWriter.Null);
 
     /// <summary>Path of the previous (rotated) log file belonging to a log path.</summary>
     public static string PreviousLogPath(string logPath) => logPath + ".1";
 
     private StreamWriter Open()
     {
-        _bytesWritten = File.Exists(_logPath) ? new FileInfo(_logPath).Length : 0;
-        return new StreamWriter(_logPath, append: true, encoding: System.Text.Encoding.UTF8)
+        // A second CosmicWin.exe (the "already running" notice, cosmicwinctl, the export
+        // option) logs to the same file while the first has it open, so the file is shared;
+        // and a log that cannot be opened must never stop the program from starting.
+        try
         {
-            AutoFlush = true
-        };
+            var stream = new FileStream(_logPath, FileMode.Append, FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Delete);
+            _bytesWritten = stream.Length;
+            return new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true };
+        }
+        catch
+        {
+            _bytesWritten = 0;
+            return StreamWriter.Null;
+        }
     }
 
     private void MoveToPrevious()
@@ -94,8 +111,12 @@ public sealed class Logger : IDisposable
         {
             try
             {
+                // Another process may have appended since our last line: write after it,
+                // not over it.
+                var stream = _writer.BaseStream;
+                if (stream.CanSeek) stream.Seek(0, SeekOrigin.End);
                 _writer.WriteLine(line);
-                _bytesWritten += line.Length + 2;
+                _bytesWritten = stream.CanSeek ? stream.Length : _bytesWritten + line.Length + 2;
                 if (_bytesWritten >= MaxFileBytes)
                 {
                     _writer.Dispose();
