@@ -32,6 +32,9 @@ public sealed class BorderRenderer : IDisposable
     private int _lastRegionW;
     private int _lastRegionH;
 
+    // Set by Hide: stay away until TrackWindow is called again.
+    private bool _hidden;
+
     private string _activeColor = "#cba6f7";
     private List<string> _gradientColors = new();
     private double _gradientAngle = 45.0;
@@ -53,7 +56,7 @@ public sealed class BorderRenderer : IDisposable
             WindowStyle = WindowStyle.None,
             AllowsTransparency = false, // GPU-accelerated rendering — no software fallback
             Background = brush,
-            Topmost = true,
+            ShowActivated = false,
             ShowInTaskbar = false,
             ResizeMode = ResizeMode.NoResize,
             IsHitTestVisible = false,
@@ -163,6 +166,7 @@ public sealed class BorderRenderer : IDisposable
     /// </summary>
     public void TrackWindow(IntPtr hwnd)
     {
+        _hidden = false;
         _trackedHwnd = hwnd;
         UpdateBorderPositionDirect();
     }
@@ -172,11 +176,18 @@ public sealed class BorderRenderer : IDisposable
     /// </summary>
     public void Hide()
     {
-        if (_borderHwnd == IntPtr.Zero) return;
-        NativeMethods.SetWindowPos(_borderHwnd, NativeMethods.HWND_TOPMOST,
-            -10000, -10000, 0, 0,
-            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+        _hidden = true;
         _trackedHwnd = IntPtr.Zero;
+        MoveOffScreen();
+    }
+
+    private void MoveOffScreen()
+    {
+        if (_borderHwnd == IntPtr.Zero) return;
+        NativeMethods.SetWindowPos(_borderHwnd, IntPtr.Zero,
+            -10000, -10000, 0, 0,
+            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOZORDER);
+        _lastRect = default; // so the same window can be outlined again
     }
 
     /// <summary>
@@ -194,18 +205,20 @@ public sealed class BorderRenderer : IDisposable
     }
 
     /// <summary>
-    /// Low-frequency fallback to catch focus changes and edge cases.
+    /// Low-frequency fallback to catch focus changes, and windows that were raised without
+    /// their focus or position changing.
     /// </summary>
     private void OnFallbackTick(object? sender, EventArgs e)
     {
+        if (_hidden) return;
         try
         {
             var fgHwnd = NativeMethods.GetForegroundWindow();
             if (fgHwnd != _trackedHwnd && fgHwnd != _borderHwnd)
             {
                 _trackedHwnd = fgHwnd;
-                UpdateBorderPositionDirect();
             }
+            UpdateBorderPositionDirect();
         }
         catch (Exception ex)
         {
@@ -216,6 +229,10 @@ public sealed class BorderRenderer : IDisposable
     /// <summary>
     /// Repositions the border overlay using direct Win32 SetWindowPos.
     /// Bypasses WPF layout/render pass entirely for minimal latency.
+    ///
+    /// The border sits directly behind the tracked window. It is drawn around that window,
+    /// not over it, so it stays visible, while everything in front of the window (context
+    /// menus, popouts, dialogs) is in front of the border too.
     /// </summary>
     private void UpdateBorderPositionDirect()
     {
@@ -225,10 +242,7 @@ public sealed class BorderRenderer : IDisposable
         {
             if (!NativeMethods.IsWindow(_trackedHwnd) || !NativeMethods.IsWindowVisible(_trackedHwnd))
             {
-                // Hide border off-screen
-                NativeMethods.SetWindowPos(_borderHwnd, NativeMethods.HWND_TOPMOST,
-                    -10000, -10000, 0, 0,
-                    NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+                MoveOffScreen();
                 return;
             }
 
@@ -239,8 +253,9 @@ public sealed class BorderRenderer : IDisposable
                 if (!NativeMethods.GetWindowRect(_trackedHwnd, out rect)) return;
             }
 
-            // Skip update if position hasn't changed (avoid redundant SetWindowPos)
-            if (rect.Left == _lastRect.Left && rect.Top == _lastRect.Top &&
+            // Skip update if nothing changed (avoid redundant SetWindowPos)
+            bool behindWindow = NativeMethods.GetWindow(_trackedHwnd, NativeMethods.GW_HWNDNEXT) == _borderHwnd;
+            if (behindWindow && rect.Left == _lastRect.Left && rect.Top == _lastRect.Top &&
                 rect.Right == _lastRect.Right && rect.Bottom == _lastRect.Bottom)
                 return;
             _lastRect = rect;
@@ -256,7 +271,7 @@ public sealed class BorderRenderer : IDisposable
             UpdateWindowRegion(w, h);
 
             // Direct Win32 repositioning — no WPF layout pass, minimal latency
-            NativeMethods.SetWindowPos(_borderHwnd, NativeMethods.HWND_TOPMOST,
+            NativeMethods.SetWindowPos(_borderHwnd, _trackedHwnd,
                 x, y, w, h,
                 NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
         }

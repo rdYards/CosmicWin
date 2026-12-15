@@ -549,6 +549,7 @@ public static class NativeMethods
     public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
 
     // GetWindow — used to get owner window
+    public const uint GW_HWNDNEXT = 2; // the window directly below in the z-order
     public const uint GW_OWNER = 4;
 
     /// <summary>Gets the owner window of the specified window.</summary>
