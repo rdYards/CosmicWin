@@ -22,7 +22,8 @@ the COSMIC desktop.
   Tiles live in a tree of rows and columns that can hold any number of windows, with
   configurable gaps. Tiling can be switched off per workspace, and single windows can float.
 - **Resizing**: hold `SUPER+R` and press an arrow to grow the focused window on that side,
-  `SUPER+SHIFT+R` to shrink it, or `SUPER`+right-drag a tile border.
+  `SUPER+SHIFT+R` to shrink it; arrows show which edges can move. Or drag a tile's border
+  with the mouse.
 - **Stacks**: turn a tile into a stack and the windows in it share the space, with a tab
   strip on top. New windows opened while a stack is focused join it as tabs.
 - **Tree-aware move**: moving a window trades places with its neighbour, joins the
@@ -78,7 +79,7 @@ to give the combination back to Windows.
 | `SUPER + M` / `SUPER + SHIFT + M` | Minimize window / restore minimized |
 | `SUPER + RETURN` | Launch terminal |
 | `SUPER + drag (left button)` | Drag-to-tile without aiming for the title bar |
-| `SUPER + drag (right button)` | Resize the tile under the pointer |
+| `SUPER + drag (right button)` | Resize the tile under the pointer from its nearest border |
 | `CTRL + ALT + SHIFT + Q` | **Panic key**: quit and put every window back |
 
 In a stack, `SUPER + ←/→` walks the tabs before leaving the stack, and

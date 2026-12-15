@@ -7,6 +7,30 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Arrows on the focused tile while the resize keys are held, like COSMIC: they mark the
+  edges that can move and point out for `Win+R`, in for `Win+Shift+R`.
+- Dragging a tile's border or corner with the mouse now resizes it and its neighbours make
+  room. Before, the window snapped back to its old size.
+
+### Changed
+
+- `Win`+right-drag moves the tile border nearest the pointer, and the border follows the
+  pointer exactly instead of in steps.
+
+### Fixed
+
+- Shortcuts kept working for only two seconds while `Win` stayed held; after that the
+  key went to the program in front and `Win` had to be pressed again.
+- The active-window border no longer covers context menus, popouts and dialogs.
+- Grabbing a window's border could be taken for moving the window, which then landed in
+  another tile. Clicking a title bar without dragging no longer counts as a drop either.
+- The pointer no longer stands still during `Win`+drag.
+- Closing a window gives its space back to the window it was split from, and a new window
+  opens beside the one that had the focus instead of the largest one. Windows that have
+  nothing to do with the change keep their size.
+
 ## [2.0.0-beta.3] - 2026-12-14
 
 ### Added
