@@ -1,0 +1,18 @@
+# Keeps the pinned GitHub Actions and the NuGet packages current, one grouped pull request
+# per ecosystem per week. CI runs on each; nothing merges by itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
