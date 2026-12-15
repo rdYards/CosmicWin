@@ -159,6 +159,13 @@ public sealed class KeyboardHook : IDisposable
         EndHoldMode();
     }
 
+    private void StartHoldMode(HoldMode mode, int triggerVk)
+    {
+        _activeMode = mode;
+        _activeModeVk = triggerVk;
+        if (mode.OnStart != null) System.Windows.Application.Current?.Dispatcher.BeginInvoke(mode.OnStart);
+    }
+
     /// <summary>The one way out of a hold mode, so its OnEnd always runs.</summary>
     private void EndHoldMode()
     {
@@ -395,6 +402,16 @@ public sealed class KeyboardHook : IDisposable
                     _altDown = isKeyDown;
                 }
 
+                // Adding or releasing Shift while the trigger key stays down goes straight to
+                // the other mode (Super+R to Super+Shift+R and back) when there is one.
+                if (_activeMode != null && IsModifierKey(vk)
+                    && _holdModes.TryGetValue((GetCurrentModifiers(), _activeModeVk), out var other)
+                    && !ReferenceEquals(other, _activeMode))
+                {
+                    EndHoldMode();
+                    StartHoldMode(other, _activeModeVk);
+                }
+
                 // ── Process key-down events for actions ──
                 if (isKeyDown && !IsModifierKey(vk))
                 {
@@ -423,9 +440,7 @@ public sealed class KeyboardHook : IDisposable
                     }
                     else if (_holdModes.TryGetValue(comboKey, out var mode))
                     {
-                        _activeMode = mode;
-                        _activeModeVk = vk;
-                        if (mode.OnStart != null) System.Windows.Application.Current?.Dispatcher.BeginInvoke(mode.OnStart);
+                        StartHoldMode(mode, vk);
                         return (IntPtr)1; // the trigger does nothing by itself and never reaches Windows
                     }
 
