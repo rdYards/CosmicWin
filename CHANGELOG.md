@@ -7,6 +7,11 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-15
+
+The first stable release of CosmicWin. It contains everything from the three betas below;
+this section lists what is new since 2.0.0-beta.3.
+
 ### Added
 
 - Arrows on the focused tile while the resize keys are held, like COSMIC: they mark the
@@ -41,7 +46,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
   preview covered CosmicWin's. Pausing or quitting switches it back on.
 - Moving tiles with the keyboard is animated when animations are on (tray menu, Settings).
 - Stack tabs look like part of Windows 11: program icon, light or dark, tinted with the border
-  colour, and a line under the front tab. Together they fill the whole width of the tile. The tab strip follows the monitor's scaling.
+  colour, and a line under the front tab. Together they fill the whole width of the tile,
+  and the strip follows the monitor's scaling.
 - The tray menu has the look of Windows 11's menus, light or dark.
 - The drop preview looks like Windows' own snap preview, light or dark, tinted with the
   border colour. It shows exactly the area the window will get, and an icon when it will
@@ -188,7 +194,8 @@ that runs without administrator rights. It began as a fork of HyprWin by IIPikx.
   monitoring, the kernel driver dependency, the scheduled task and the old installer that
   added Windows Defender exclusions.
 
-[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.3...HEAD
+[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.3...v2.0.0
 [2.0.0-beta.3]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.2...v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.1...v2.0.0-beta.2
 [2.0.0-beta.1]: https://github.com/rdYards/CosmicWin/releases/tag/v2.0.0-beta.1
