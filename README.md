@@ -79,7 +79,13 @@ Once the files exist, delete this comment's opening and closing lines to show th
 It deliberately does nothing else. The Windows taskbar, Start menu and system tray are left
 alone, a tap of the Windows key still opens Start, and any `Win+key` shortcut CosmicWin does
 not use itself (`Win+E`, `Win+R`, `Win+V`, `Win+L`, `Win+Shift+S`, ...) goes to Windows as
-usual. The tray icon offers Pause tiling, Reload config and Quit.
+usual.
+
+The icon in the notification area (next to the clock) has a right-click menu with Pause
+tiling, Start at logon, Quit and a small **Settings** submenu for the things most often
+changed: tiling on the current workspace, gap size, animations, and what `Win+number` does.
+Those clicks change just that value in the config file and keep your comments; everything
+else is set in the file itself.
 
 ### Default shortcuts
 

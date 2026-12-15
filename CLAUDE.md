@@ -13,7 +13,8 @@ and LICENSE; keep those credits). Roadmap is in README.md.
   `DragTileController`, `StackTabRenderer` and `DropPreviewOverlay` are the drag-to-tile and
   stack UI on top of it.
 - `src/CosmicWin.App` — WPF tray app: `App.xaml.cs` is the composition root; `KeybindRegistrar`,
-  `IpcCommandHandler`, `App.Tray.cs`, `App.WindowRules.cs` hold the rest. No windows of its own.
+  `IpcCommandHandler`, `App.Tray.cs`, `App.WindowRules.cs` hold the rest. No windows of its own
+  apart from overlays.
 - `tests/CosmicWin.Layout.Tests` — xUnit; example, snapshot (ASCII) and randomized invariant tests.
 - `tests/CosmicWin.Core.Tests` — xUnit, compiles anywhere but only runs on Windows (CI).
 
@@ -33,7 +34,9 @@ Windows (PowerShell, needs `winget install Microsoft.DotNet.SDK.11`):
 
 ## Rules
 
-- Scope is tiling only. Do not add shell replacements (bars, menus, launchers, settings GUI);
+- Scope is tiling only. Do not add shell replacements (bars, menus, launchers) or a settings
+  window. The tray menu's Settings submenu is the only settings UI: a few quick toggles that
+  edit single values in the TOML file through `ConfigEditor` (never rewrite the whole file);
   the Windows taskbar and Start menu stay in charge and unbound Win+key combos must keep
   reaching Windows (see `KeyboardHook`).
 - Never require elevation, load drivers, read other processes' memory, add Defender
