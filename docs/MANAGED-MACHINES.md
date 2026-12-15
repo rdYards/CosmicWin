@@ -119,7 +119,8 @@ An EDR product watching a PC that runs CosmicWin should expect, and nothing beyo
   and "Open log", and `explorer.exe` to show an exported diagnostics file.
 - File writes only in `%APPDATA%\CosmicWin` and, on request, one zip on the Desktop.
   Registry writes only to the `CosmicWin` value under the HKCU Run key; registry reads of
-  its policy key and of Explorer's virtual-desktop list.
+  its policy key, of Explorer's virtual-desktop list, of the light or dark app setting and
+  of the window snapping setting.
 - No network connections, no DNS lookups.
 
 Unsigned, hooks the keyboard, injects keys and can add itself to the Run key: that is also
