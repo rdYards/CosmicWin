@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using CosmicWin.Core.Interop;
+using CosmicWin.Layout;
 
 namespace CosmicWin.Core;
 
@@ -29,6 +30,11 @@ public sealed class MouseHook : IDisposable
     private NativeMethods.RECT _startWindowBounds;
     private ManagedWindow? _draggedWindow;
     private Workspace? _draggedWorkspace;
+
+    // Super+right-drag on a tile: the edges that follow the pointer and where they started.
+    private readonly List<(Direction Edge, int Start)> _resizeEdges = new();
+    private NativeMethods.POINT _resizePoint;
+    private bool _resizeQueued;
 
     public MouseHook(
         WindowTracker windowTracker,
@@ -141,14 +147,12 @@ public sealed class MouseHook : IDisposable
                     if (_currentAction == MouseAction.Dragging)
                     {
                         OnMouseMoveDrag(mouseInfo.pt);
-                        return (IntPtr)1;
                     }
                     else if (_currentAction == MouseAction.Resizing)
                     {
                         OnMouseMoveResize(mouseInfo.pt);
-                        return (IntPtr)1;
                     }
-                    break;
+                    break; // never swallow a move: that would hold the pointer in place
 
                 case NativeMethods.WM_LBUTTONUP:
                     if (_currentAction == MouseAction.Dragging)
@@ -261,6 +265,7 @@ public sealed class MouseHook : IDisposable
 
         NativeMethods.GetWindowRect(hwnd, out _startWindowBounds);
         _currentAction = MouseAction.Resizing;
+        PickResizeEdges(pt);
 
         NativeMethods.ForceForegroundWindow(hwnd);
         _workspaceManager.UpdateFocus(hwnd);
@@ -284,20 +289,53 @@ public sealed class MouseHook : IDisposable
                 _startWindowBounds.Left, _startWindowBounds.Top, newW, newH,
                 NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_DEFERERASE);
         }
-        else if (_draggedWorkspace != null)
+        else
         {
-            int dirX = Math.Abs(dx) > 10 ? (dx > 0 ? 1 : -1) : 0;
-            int dirY = Math.Abs(dy) > 10 ? (dy > 0 ? 1 : -1) : 0;
-
-            if (dirX != 0 || dirY != 0)
+            // Placing windows takes too long for a hook callback that runs on every mouse
+            // move: do it once, afterwards, with the latest position.
+            _resizePoint = pt;
+            if (_resizeQueued) return;
+            _resizeQueued = true;
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
             {
-                if (_tilingEngine.ResizeInDirection(_draggedWorkspace, _draggedHwnd, dirX, dirY, 0.015))
-                {
-                    _tilingEngine.TileWorkspace(_draggedWorkspace, animate: false);
-                    _startMousePos = pt;
-                }
-            }
+                _resizeQueued = false;
+                if (_currentAction == MouseAction.Resizing) FollowPointer(_resizePoint);
+            });
         }
+    }
+
+    /// <summary>
+    /// Per axis, the tile edge nearest the pointer follows it; when that one lies on the
+    /// edge of the screen, the opposite one does.
+    /// </summary>
+    private void PickResizeEdges(NativeMethods.POINT pt)
+    {
+        _resizeEdges.Clear();
+        if (_draggedWorkspace is not { } ws || _draggedWindow is not { IsFloating: false }) return;
+
+        bool right = pt.X >= (_startWindowBounds.Left + _startWindowBounds.Right) / 2;
+        bool down = pt.Y >= (_startWindowBounds.Top + _startWindowBounds.Bottom) / 2;
+        Pick(right ? Direction.Right : Direction.Left, right ? Direction.Left : Direction.Right);
+        Pick(down ? Direction.Down : Direction.Up, down ? Direction.Up : Direction.Down);
+
+        void Pick(Direction nearest, Direction opposite)
+        {
+            var edge = ws.Layout.CanMoveEdge(_draggedHwnd, nearest) ? nearest : opposite;
+            if (ws.Layout.CanMoveEdge(_draggedHwnd, edge) && _tilingEngine.EdgePosition(ws, _draggedHwnd, edge) is { } start)
+                _resizeEdges.Add((edge, start));
+        }
+    }
+
+    private void FollowPointer(NativeMethods.POINT pt)
+    {
+        if (_draggedWorkspace is not { } ws) return;
+        bool changed = false;
+        foreach (var (edge, start) in _resizeEdges)
+        {
+            int moved = edge.Axis() == Orientation.Horizontal ? pt.X - _startMousePos.X : pt.Y - _startMousePos.Y;
+            changed |= _tilingEngine.MoveEdgeTo(ws, _draggedHwnd, edge, start + moved);
+        }
+        if (changed) _tilingEngine.TileWorkspace(ws, animate: false);
     }
 
     private void EndResize(NativeMethods.POINT pt)
@@ -306,6 +344,7 @@ public sealed class MouseHook : IDisposable
         {
             if (_draggedWorkspace != null && _draggedWindow is { IsFloating: false })
             {
+                FollowPointer(pt);
                 _tilingEngine.TileWorkspace(_draggedWorkspace, animate: false);
             }
         }

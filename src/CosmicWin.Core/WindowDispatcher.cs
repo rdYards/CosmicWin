@@ -1086,7 +1086,7 @@ public sealed class WindowDispatcher
     /// This gives the actual on-screen painted area, which is critical for
     /// accurate direction-based focus/swap operations.
     /// </summary>
-    private static NativeMethods.RECT GetVisualRect(IntPtr hwnd)
+    internal static NativeMethods.RECT GetVisualRect(IntPtr hwnd)
     {
         var extRect = NativeMethods.GetExtendedFrameBounds(hwnd);
         if (extRect.Width > 0 && extRect.Height > 0)

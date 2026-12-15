@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using CosmicWin.Core;
 using CosmicWin.Core.Configuration;
 using CosmicWin.Core.Interop;
+using CosmicWin.Layout;
 
 namespace CosmicWin.App;
 
@@ -31,6 +32,7 @@ public partial class App : Application
     private DispatcherTimer? _tabTitleTimer;
     private IntPtr _nativeDragHwnd;
     private NativeMethods.RECT _nativeDragStart;
+    private DragGesture _nativeDragGesture;
     private bool _tabRefreshQueued;
     private WindowRuleEngine _windowRuleEngine = null!;
     private IpcServer _ipcServer = null!;
@@ -488,6 +490,7 @@ public partial class App : Application
         if (ws == null || !ws.Layout.Contains(hwnd)) return;
 
         _nativeDragHwnd = hwnd;
+        _nativeDragGesture = default;
         NativeMethods.GetWindowRect(hwnd, out _nativeDragStart);
 
         _dragTimer ??= CreateDragTimer();
@@ -500,26 +503,53 @@ public partial class App : Application
         timer.Tick += (_, _) =>
         {
             if (_nativeDragHwnd == IntPtr.Zero) { timer.Stop(); return; }
-            // Only a move shows drop zones; resizing by a border keeps its size changing.
-            if (!NativeMethods.GetWindowRect(_nativeDragHwnd, out var now) || SizeChanged(now))
-            {
-                _dropPreview.Hide();
-                return;
-            }
-            if (NativeMethods.GetCursorPos(out var pt))
+            var gesture = ReadDragGesture();
+            if (gesture.Kind == DragKind.Resize)
+                FollowBorderDrag(_nativeDragHwnd, gesture, finished: false);
+            else if (gesture.Kind == DragKind.Move && NativeMethods.GetCursorPos(out var pt))
                 _dragTile.Preview(_nativeDragHwnd, pt.X, pt.Y);
         };
         return timer;
     }
 
-    private bool SizeChanged(NativeMethods.RECT now) =>
-        Math.Abs(now.Width - _nativeDragStart.Width) > 2 || Math.Abs(now.Height - _nativeDragStart.Height) > 2;
+    /// <summary>
+    /// Is the grabbed window being moved or resized? The first clear answer stands for the
+    /// rest of the drag, whatever Windows does to the window later (Snap, other scaling);
+    /// a resize only collects more edges.
+    /// </summary>
+    private DragGesture ReadDragGesture()
+    {
+        if (_nativeDragGesture.Kind == DragKind.Move
+            || !NativeMethods.GetWindowRect(_nativeDragHwnd, out var now)) return _nativeDragGesture;
 
-    /// <summary>The user let go: tile the window where it was dropped.</summary>
+        var seen = DragGesture.Classify(_nativeDragStart, now);
+        var before = _nativeDragGesture;
+        if (before.Kind == DragKind.None)
+            _nativeDragGesture = seen;
+        else if (seen.Kind == DragKind.Resize)
+            _nativeDragGesture = new DragGesture(DragKind.Resize,
+                before.Left || seen.Left, before.Top || seen.Top, before.Right || seen.Right, before.Bottom || seen.Bottom);
+        return _nativeDragGesture;
+    }
+
+    /// <summary>A tile is resized by its border: its neighbours give or take the space.</summary>
+    private void FollowBorderDrag(IntPtr hwnd, DragGesture gesture, bool finished)
+    {
+        var ws = _workspaceManager.FindWorkspaceForWindow(hwnd);
+        if (ws == null) return;
+        bool changed = _tilingEngine.FitToWindow(ws, hwnd, gesture);
+        // Once let go, the window itself is placed too: it snaps back from a screen edge or
+        // from beyond the smallest size of its neighbour.
+        if (finished) _tilingEngine.TileWorkspace(ws, animate: false);
+        else if (changed) _tilingEngine.TileWorkspace(ws, animate: false, except: hwnd);
+    }
+
+    /// <summary>The user let go: keep the new size, or tile the window where it was dropped.</summary>
     private void OnWindowDragEnd(IntPtr hwnd)
     {
         _dragTimer?.Stop();
         bool tracked = _nativeDragHwnd == hwnd && hwnd != IntPtr.Zero;
+        var gesture = tracked ? ReadDragGesture() : default;
         _nativeDragHwnd = IntPtr.Zero;
         if (!tracked || _paused || _shuttingDown)
         {
@@ -527,15 +557,9 @@ public partial class App : Application
             return;
         }
 
-        if (!NativeMethods.GetWindowRect(hwnd, out var now) || SizeChanged(now))
-        {
-            // Resized by hand: tiles keep their layout, so put it back.
-            _dropPreview.Hide();
-            RetileWorkspaceOf(hwnd);
-            return;
-        }
-
-        if (NativeMethods.GetCursorPos(out var pt))
+        if (gesture.Kind == DragKind.Resize)
+            FollowBorderDrag(hwnd, gesture, finished: true);
+        else if (gesture.Kind == DragKind.Move && NativeMethods.GetCursorPos(out var pt))
             _dragTile.Commit(hwnd, pt.X, pt.Y);
         else
             RetileWorkspaceOf(hwnd);

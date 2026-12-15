@@ -112,8 +112,9 @@ public sealed class TilingEngine
     /// <summary>
     /// Position every tiled window of a workspace (optionally animated). Windows sharing a
     /// stack all get the stack's rectangle; the active one is kept in front of the others.
+    /// <paramref name="except"/> is left where it is: the window the user is resizing by hand.
     /// </summary>
-    public void TileWorkspace(Workspace workspace, bool animate = true)
+    public void TileWorkspace(Workspace workspace, bool animate = true, IntPtr except = default)
     {
         var mon = _monitorManager.GetByIndex(workspace.MonitorIndex);
         if (mon == null) return;
@@ -153,7 +154,7 @@ public sealed class TilingEngine
 
             foreach (var hwnd in tile.Windows)
             {
-                if (!lookup.TryGetValue(hwnd, out var window)) continue;
+                if (hwnd == except || !lookup.TryGetValue(hwnd, out var window)) continue;
 
                 if (NativeMethods.IsZoomed(hwnd))
                     NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
@@ -352,15 +353,38 @@ public sealed class TilingEngine
         return workspace.Layout.ResizeEdge(hwnd, edge, outward, step);
     }
 
-    /// <summary>Resize by pushing a tile border in a direction (dx/dy = -1, 0, +1). Used by Super+right-drag.</summary>
-    public bool ResizeInDirection(Workspace workspace, IntPtr hwnd, int dx, int dy, double step = 0.035)
+    /// <summary>Screen position of one edge of a tiled window's slot, or null when it is not tiled.</summary>
+    public int? EdgePosition(Workspace workspace, IntPtr hwnd, Direction edge)
     {
-        if (dx == 0 && dy == 0) return false;
-        var direction = dx != 0
-            ? (dx > 0 ? Direction.Right : Direction.Left)
-            : (dy > 0 ? Direction.Down : Direction.Up);
         Measure(workspace);
-        return workspace.Layout.Resize(hwnd, direction, step);
+        if (workspace.Layout.FindTile(hwnd)?.WindowRect is not { } r) return null;
+        return edge switch
+        {
+            Direction.Left => r.Left,
+            Direction.Right => r.Right,
+            Direction.Up => r.Top,
+            _ => r.Bottom,
+        };
+    }
+
+    /// <summary>Move one edge of a tiled window's slot to a screen position, as far as it can go.</summary>
+    public bool MoveEdgeTo(Workspace workspace, IntPtr hwnd, Direction edge, int position) =>
+        EdgePosition(workspace, hwnd, edge) is { } now
+        && workspace.Layout.MoveEdge(hwnd, edge, position - now);
+
+    /// <summary>
+    /// The user resized a tiled window by its border: move the same edges of its slot to
+    /// where the window's edges are now. False when nothing in the layout changed.
+    /// </summary>
+    public bool FitToWindow(Workspace workspace, IntPtr hwnd, DragGesture resized)
+    {
+        var r = WindowDispatcher.GetVisualRect(hwnd);
+        bool changed = false;
+        if (resized.Left) changed |= MoveEdgeTo(workspace, hwnd, Direction.Left, r.Left);
+        if (resized.Right) changed |= MoveEdgeTo(workspace, hwnd, Direction.Right, r.Right);
+        if (resized.Top) changed |= MoveEdgeTo(workspace, hwnd, Direction.Up, r.Top);
+        if (resized.Bottom) changed |= MoveEdgeTo(workspace, hwnd, Direction.Down, r.Bottom);
+        return changed;
     }
 
     /// <summary>Where a window dragged to a screen point would land in this workspace.</summary>
