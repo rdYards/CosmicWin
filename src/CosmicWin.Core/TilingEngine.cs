@@ -200,9 +200,12 @@ public sealed class TilingEngine
         // never raises anything, so floating windows above the stack stay above it.
         foreach (var stack in stacks)
         {
+            bool activeOnTop = NativeMethods.IsTopmost(stack.Active);
             foreach (var hwnd in stack.Windows)
             {
                 if (hwnd == stack.Active) continue;
+                // Already behind it, and placing it there could make it always on top as well.
+                if (activeOnTop && !NativeMethods.IsTopmost(hwnd)) continue;
                 NativeMethods.SetWindowPosChecked(hwnd, stack.Active, 0, 0, 0, 0,
                     NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE
                     | NativeMethods.SWP_ASYNCWINDOWPOS, "stack order");
