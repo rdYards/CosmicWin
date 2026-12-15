@@ -107,7 +107,10 @@ public sealed class LayoutConfig
 
 public sealed class ThemeConfig
 {
-    public string BorderActive { get; init; } = "#cba6f7";
+    /// <summary>Value of <see cref="BorderActive"/> that follows the Windows accent colour.</summary>
+    public const string Auto = "auto";
+
+    public string BorderActive { get; init; } = Auto;
     public List<string> BorderActiveGradient { get; init; } = new();
     public double BorderAngle { get; init; } = 45.0;
     public double BorderAngleSpeed { get; init; } = 0.0;

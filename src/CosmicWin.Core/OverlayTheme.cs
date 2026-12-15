@@ -10,6 +10,10 @@ namespace CosmicWin.Core;
 public readonly record struct OverlayTheme(Color Accent, bool Dark)
 {
     private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    private const string DwmKey = @"Software\Microsoft\Windows\DWM";
+
+    /// <summary>Windows' own default accent colour, for when the chosen one cannot be read.</summary>
+    public static readonly Color DefaultAccent = Color.FromRgb(0x00, 0x78, 0xD4);
 
     public Color Surface => Mix(Dark ? Color.FromRgb(0x2C, 0x2C, 0x2C) : Color.FromRgb(0xF9, 0xF9, 0xF9), Accent, 0.14);
     public Color Outline => Mix(Dark ? Color.FromRgb(0x45, 0x45, 0x45) : Color.FromRgb(0xD6, 0xD6, 0xD6), Accent, 0.30);
@@ -23,8 +27,27 @@ public readonly record struct OverlayTheme(Color Accent, bool Dark)
     public static Color ParseAccent(string hex)
     {
         try { return (Color)ColorConverter.ConvertFromString(hex); }
-        catch { return Colors.CornflowerBlue; }
+        catch { return DefaultAccent; }
     }
+
+    /// <summary>The accent colour chosen under Windows' Settings > Personalization > Colors.</summary>
+    public static Color WindowsAccent()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(DwmKey, writable: false);
+            if (key?.GetValue("AccentColor") is int abgr) return FromAbgr(abgr);
+            Logger.Instance.WarnOnce("accent-colour", "Windows has no accent colour set, using its default blue");
+        }
+        catch (Exception ex)
+        {
+            Logger.Instance.WarnOnce("accent-colour", $"Could not read the Windows accent colour, using its default blue: {ex.Message}");
+        }
+        return DefaultAccent;
+    }
+
+    /// <summary>The registry keeps the accent as 0xAABBGGRR. The alpha is dropped.</summary>
+    public static Color FromAbgr(int abgr) => Color.FromRgb((byte)abgr, (byte)(abgr >> 8), (byte)(abgr >> 16));
 
     /// <summary>The app theme chosen under Windows' Settings > Personalization > Colors.</summary>
     public static bool AppsUseDarkTheme()

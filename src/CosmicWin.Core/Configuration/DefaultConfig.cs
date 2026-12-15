@@ -113,10 +113,11 @@ rounding     = 8    # Corner radius in pixels
 stack_tab_height = 28 # Height of the tab strip above a stack, in pixels at 100% scaling
 
 # ─────────────────────── Theme ───────────────────────
-# Colors in hex format. Catppuccin Mocha palette by default.
+# The border, stack tabs, drop preview and resize arrows take their color from Windows
+# (Settings > Personalization > Colors). Set a hex color or a gradient to use your own.
 [theme]
-border_active          = "#f77a26"    # Active border color (used when gradient is empty)
-border_active_gradient = ["#89b4fa", "#cba6f7"] # 2+ color gradient border
+border_active          = "auto"       # "auto" = Windows accent color, or a hex color like "#f77a26"
+border_active_gradient = []           # 2+ hex colors replace border_active, e.g. ["#89b4fa", "#cba6f7"]
 border_angle           = 45.0         # Gradient angle in degrees
 border_angle_speed     = 0.0          # Continuous rotation speed in deg/sec (0 = static)
 border_inactive        = "#45475a"    # Surface1 — unfocused window border

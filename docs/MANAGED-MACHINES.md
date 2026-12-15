@@ -15,7 +15,8 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Watches window create/destroy/focus/move events, windows being shown or hidden by a virtual-desktop switch, and the moment the lock screen or a UAC prompt comes up | Know what to tile, where a dragged window was dropped, and which virtual desktop is in view; forget held keys that were released where the keyboard hook cannot see them | `SetWinEventHook` (out-of-context) |
 | Asks the Windows shell which virtual desktop a window is on | Workspaces are Windows' own virtual desktops; each keeps its own layout. Only the two query methods are called | `IVirtualDesktopManager` (documented COM interface): `GetWindowDesktopId`, `IsWindowOnCurrentVirtualDesktop` |
 | Reads `Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops` (and `…\SessionInfo\<n>\VirtualDesktops`) in HKCU | The order of the virtual desktops and which one is in view; Windows has no documented call for either. Never written | |
-| Reads `AppsUseLightTheme` under `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize` in HKCU | So the resize arrows are light or dark like the rest of Windows. Never written | |
+| Reads `AppsUseLightTheme` under `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize` in HKCU | So the stack tabs, drop preview, resize arrows and tray menu are light or dark like the rest of Windows. Never written | |
+| Reads `AccentColor` under `Software\Microsoft\Windows\DWM` in HKCU | So the active-window border, and the overlays tinted to match it, use your Windows accent colour. Never written | |
 | Reads other windows' captions | Labels on the tab strip of a stack and matching window rules. Titles are shown on screen and returned to you by `cosmicwinctl get activewindow`; the log names programs by process name, never by title | `GetWindowText` |
 | Opens a handle to the process behind each window, with the most limited access right there is | To read the program's file name (for rules and the log) and whether it runs elevated (such windows are left alone). The handle cannot read or write the process's memory and is closed at once | `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`, `QueryFullProcessImageName`, `OpenProcessToken(TOKEN_QUERY)` |
 | Draws small borderless windows of its own | Active-window border, tab strip above a stack, translucent drop preview while dragging, arrows while the resize keys are held. None of them takes keyboard focus | WPF windows with `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` |
@@ -119,8 +120,8 @@ An EDR product watching a PC that runs CosmicWin should expect, and nothing beyo
   and "Open log", and `explorer.exe` to show an exported diagnostics file.
 - File writes only in `%APPDATA%\CosmicWin` and, on request, one zip on the Desktop.
   Registry writes only to the `CosmicWin` value under the HKCU Run key; registry reads of
-  its policy key, of Explorer's virtual-desktop list, of the light or dark app setting and
-  of the window snapping setting.
+  its policy key, of Explorer's virtual-desktop list, of the light or dark app setting,
+  of the accent colour and of the window snapping setting.
 - No network connections, no DNS lookups.
 
 Unsigned, hooks the keyboard, injects keys and can add itself to the Run key: that is also
