@@ -49,7 +49,12 @@ public sealed class TilingEngine
     private void Measure(Workspace workspace) =>
         workspace.Layout.Calculate(TilingArea(workspace), _gapsInner, _stackTabHeight);
 
-    private static nint FocusedHandle(Workspace workspace) => workspace.FocusedWindow?.Handle ?? IntPtr.Zero;
+    /// <summary>
+    /// The tiled window that had the focus last: the one a new window opens beside. The new
+    /// window itself already counts as focused by then, but it is not in the tree yet.
+    /// </summary>
+    private static nint FocusedHandle(Workspace workspace) =>
+        workspace.FocusHistory.FirstOrDefault(w => workspace.Layout.Contains(w.Handle))?.Handle ?? IntPtr.Zero;
 
     /// <summary>Add a window next to the focused one.</summary>
     public void AddWindow(Workspace workspace, IntPtr hwnd)

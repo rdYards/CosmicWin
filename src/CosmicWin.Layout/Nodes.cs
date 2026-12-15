@@ -53,6 +53,12 @@ public sealed class GroupNode : Node
     internal List<Node> Items = new();
     internal List<double> Shares = new();
 
+    /// <summary>
+    /// For the border after each child but the last, when it was made: a higher number is a
+    /// later split. Decides who inherits the space of a child that leaves.
+    /// </summary>
+    internal List<int> Bonds = new();
+
     internal GroupNode(Orientation orientation) => Orientation = orientation;
 
     public Orientation Orientation { get; internal set; }

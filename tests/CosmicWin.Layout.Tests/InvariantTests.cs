@@ -182,4 +182,42 @@ public class InvariantTests
         };
         Assert.True(edge == 0, $"seed {seed}: {window} stopped {edge}px short of the {direction} edge in {LayoutRenderer.ToText(tree)} (from {start})");
     }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Opening_and_closing_a_window_puts_every_size_back(int seed)
+    {
+        var rng = new Random(seed);
+        var tree = new LayoutTree();
+        tree.Calculate(new Rect(0, 0, 2560, 1440), gap: seed % 3 * 4, stackHeader: 28);
+        for (nint w = 1; w <= 2 + seed % 6; w++) tree.Insert(w, rng.Next(1, (int)w + 1));
+
+        for (int step = 0; step < 100; step++)
+        {
+            var windows = tree.Windows.ToList();
+            nint Pick() => windows[rng.Next(windows.Count)];
+            switch (rng.Next(4))
+            {
+                case 0: tree.Move(Pick(), (Direction)rng.Next(4)); break;
+                case 1: tree.MoveEdge(Pick(), (Direction)rng.Next(4), rng.Next(-200, 201)); break;
+                case 2: tree.ToggleOrientation(Pick()); break;
+                default: tree.Drop(Pick(), Pick(), (DropZone)rng.Next(5)); break;
+            }
+
+            string start = LayoutRenderer.ToText(tree);
+            var sizes = windows.ToDictionary(w => w, w => tree.FindTile(w)!.Rect);
+            nint focused = Pick();
+            tree.Insert(99, focused);
+            foreach (var w in windows.Where(w => w != focused)) Same(w, "opening");
+            tree.Remove(99);
+            foreach (var w in windows) Same(w, "closing");
+
+            void Same(nint w, string when)
+            {
+                var (was, now) = (sizes[w], tree.FindTile(w)!.Rect);
+                int off = new[] { was.Left - now.Left, was.Top - now.Top, was.Right - now.Right, was.Bottom - now.Bottom }.Max(Math.Abs);
+                Assert.True(off <= 1, $"seed {seed}, step {step}: {when} beside {focused} changed {w} from {was} to {now} in {start}");
+            }
+        }
+    }
 }

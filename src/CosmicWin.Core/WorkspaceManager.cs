@@ -16,7 +16,23 @@ public class Workspace
     public Guid DesktopId { get; init; }
 
     public List<ManagedWindow> Windows { get; } = new();
-    public ManagedWindow? FocusedWindow { get; set; }
+
+    private ManagedWindow? _focusedWindow;
+
+    public ManagedWindow? FocusedWindow
+    {
+        get => _focusedWindow;
+        set
+        {
+            _focusedWindow = value;
+            if (value == null) return;
+            FocusHistory.Remove(value);
+            FocusHistory.Insert(0, value);
+        }
+    }
+
+    /// <summary>Windows that had the focus, most recent first. A new window opens beside the first one that is tiled.</summary>
+    internal List<ManagedWindow> FocusHistory { get; } = new();
 
     /// <summary>The tiling tree of this workspace.</summary>
     public CosmicWin.Layout.LayoutTree Layout { get; } = new();
@@ -114,7 +130,8 @@ public sealed class WorkspaceManager
     private void Detach(Workspace ws, ManagedWindow w)
     {
         ws.Windows.Remove(w);
-        if (ws.FocusedWindow == w) ws.FocusedWindow = ws.Windows.LastOrDefault();
+        ws.FocusHistory.Remove(w);
+        if (ws.FocusedWindow == w) ws.FocusedWindow = ws.FocusHistory.FirstOrDefault() ?? ws.Windows.LastOrDefault();
     }
 
     /// <summary>

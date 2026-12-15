@@ -566,6 +566,52 @@ public class LayoutTreeTests
         Assert.False(tree.Drop(2, 2, DropZone.Left));
     }
 
+    // ───────────── Who gets the space of a closed window ─────────────
+
+    /// <summary>H[1 2 3] with 1 at half the width; 3 was split off from 2.</summary>
+    private static LayoutTree HalfQuarterQuarter()
+    {
+        var tree = new LayoutTree();
+        tree.Calculate(new Rect(0, 0, 4000, 900), 0);
+        tree.Insert(1);
+        tree.Insert(2, 1);
+        tree.Insert(3, 2);
+        Assert.Equal("H[1 2 3]", Text(tree));
+        return tree;
+    }
+
+    [Theory]
+    [InlineData(3, 2, 1)]
+    [InlineData(2, 3, 1)]
+    public void Closing_a_window_gives_its_space_to_the_one_it_was_split_with(int closed, int heir, int untouched)
+    {
+        var tree = HalfQuarterQuarter();
+        tree.Remove(closed);
+        Assert.Equal(2000, RectOf(tree, heir).Width);
+        Assert.Equal(2000, RectOf(tree, untouched).Width);
+    }
+
+    [Fact]
+    public void Closing_the_first_half_lets_the_other_half_grow_in_proportion()
+    {
+        var tree = HalfQuarterQuarter();
+        tree.MoveEdge(2, Direction.Right, 500); // 1: 2000, 2: 1500, 3: 500
+        tree.Remove(1);
+        Assert.InRange(RectOf(tree, 2).Width, 2999, 3001);
+        Assert.InRange(RectOf(tree, 3).Width, 999, 1001);
+    }
+
+    [Fact]
+    public void Groups_that_merge_keep_their_windows_together()
+    {
+        var tree = Open(1, 2, 3); // H[1 V[2 3]]
+        tree.ToggleOrientation(3); // H[1 2 3]
+        Assert.Equal("H[1 2 3]", Text(tree));
+        tree.Remove(3);
+        Assert.Equal(960, RectOf(tree, 1).Width);
+        Assert.Equal(960, RectOf(tree, 2).Width);
+    }
+
     // ───────────── Resize with the mouse ─────────────
 
     [Theory]

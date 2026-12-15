@@ -28,6 +28,7 @@ internal static class TreeAssert
             var group = (GroupNode)node;
             Assert.True(group.Children.Count >= 2, "group with fewer than two children");
             Assert.Equal(group.Children.Count, group.Weights.Count);
+            Assert.Equal(group.Children.Count - 1, group.Bonds.Count);
             Assert.All(group.Weights, w => Assert.True(w > 0, "non-positive share"));
             if (group.Parent != null)
                 Assert.NotEqual(group.Parent.Orientation, group.Orientation);

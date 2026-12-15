@@ -146,7 +146,7 @@ public sealed class LayoutTree
         Cleanup();
     }
 
-    /// <summary>Remove a window. Its neighbours share the freed space.</summary>
+    /// <summary>Remove a window. The side it was split from takes the freed space; nothing else changes size.</summary>
     public bool Remove(nint window)
     {
         var tile = FindTile(window);
@@ -323,7 +323,7 @@ public sealed class LayoutTree
                     var group = (GroupNode)neighbour;
                     var facing = BestOverlap(group, tile.Rect);
                     Detach(tile);
-                    InsertAt(group, group.Items.IndexOf(facing) + 1, tile, AverageShare(group));
+                    InsertBeside(group, facing, tile, after: true, AverageShare(group));
                 }
                 Cleanup();
                 return true;
@@ -336,7 +336,7 @@ public sealed class LayoutTree
                 var outer = branch.Parent;
                 if (outer.Orientation != axis) continue;
                 Detach(tile);
-                InsertAt(outer, outer.Items.IndexOf(branch) + (forward ? 1 : 0), tile, AverageShare(outer));
+                InsertBeside(outer, branch, tile, after: forward, AverageShare(outer));
                 Cleanup();
                 return true;
             }
@@ -631,6 +631,17 @@ public sealed class LayoutTree
     private static double AverageShare(GroupNode group) =>
         group.Shares.Count == 0 ? 1 : group.Shares.Sum() / group.Shares.Count;
 
+    /// <summary>
+    /// What one gap is worth in a group's shares. Adding or removing a child changes the
+    /// number of gaps; charging that to the tile involved keeps all others where they are.
+    /// </summary>
+    private double GapShare(GroupNode group)
+    {
+        int length = group.Orientation == Orientation.Horizontal ? group.Rect.Width : group.Rect.Height;
+        int usable = length - _gap * (group.Items.Count - 1);
+        return usable > 0 ? _gap * group.Shares.Sum() / usable : 0;
+    }
+
     /// <summary>Remove one window from a tile, keeping the tile's active tab sensible.</summary>
     private static void TakeOut(TileNode tile, nint window)
     {
@@ -649,16 +660,53 @@ public sealed class LayoutTree
             Root = null;
             return;
         }
-        int i = parent.Items.IndexOf(node);
-        parent.Items.RemoveAt(i);
-        parent.Shares.RemoveAt(i);
+        RemoveChild(parent, parent.Items.IndexOf(node));
         node.Parent = null;
     }
 
-    private static void InsertAt(GroupNode group, int index, Node node, double share)
+    /// <summary>
+    /// Take a child out of a group and give its space to the side it was split from: the
+    /// children across the younger of its two borders, in proportion. Every other child
+    /// keeps its size, as if the group were a tree of two-way splits.
+    /// </summary>
+    private void RemoveChild(GroupNode group, int index)
     {
+        var bonds = group.Bonds;
+        double freed = group.Shares[index] + GapShare(group); // the gap beside it closes too
+
+        if (bonds.Count > 0)
+        {
+            bool backward = index == bonds.Count || (index > 0 && bonds[index - 1] > bonds[index]);
+            int border = backward ? index - 1 : index;
+
+            // Everything split off later on that side belongs to the same half.
+            int first = backward ? index - 1 : index + 1;
+            int last = first;
+            if (backward)
+                while (first > 0 && bonds[first - 1] > bonds[border]) first--;
+            else
+                while (last < bonds.Count && bonds[last] > bonds[border]) last++;
+
+            double kept = 0;
+            for (int k = first; k <= last; k++) kept += group.Shares[k];
+            for (int k = first; k <= last; k++) group.Shares[k] *= (kept + freed) / kept;
+
+            bonds.RemoveAt(border);
+        }
+
+        group.Items.RemoveAt(index);
+        group.Shares.RemoveAt(index);
+    }
+
+    /// <summary>Add a node to a group directly before or after one of its children.</summary>
+    private static void InsertBeside(GroupNode group, Node anchor, Node node, bool after, double share)
+    {
+        int i = group.Items.IndexOf(anchor);
+        int index = after ? i + 1 : i;
         group.Items.Insert(index, node);
         group.Shares.Insert(index, share);
+        // The new border lies between anchor and node, and is the youngest of the group.
+        group.Bonds.Insert(i, group.Bonds.DefaultIfEmpty(0).Max() + 1);
         node.Parent = group;
     }
 
@@ -678,14 +726,16 @@ public sealed class LayoutTree
             double share;
             if (halve)
             {
-                share = parent.Shares[i] / 2;
+                // The gap that now runs through the anchor comes out of its space alone.
+                double gap = GapShare(parent);
+                share = (parent.Shares[i] > 2 * gap ? parent.Shares[i] - gap : parent.Shares[i]) / 2;
                 parent.Shares[i] = share;
             }
             else
             {
                 share = AverageShare(parent);
             }
-            InsertAt(parent, after ? i + 1 : i, node, share);
+            InsertBeside(parent, anchor, node, after, share);
             return;
         }
 
@@ -700,8 +750,10 @@ public sealed class LayoutTree
             parent.Items[i] = wrapper;
             wrapper.Parent = parent;
         }
-        InsertAt(wrapper, 0, anchor, 1);
-        InsertAt(wrapper, after ? 1 : 0, node, 1);
+        wrapper.Items.Add(anchor);
+        wrapper.Shares.Add(1);
+        anchor.Parent = wrapper;
+        InsertBeside(wrapper, anchor, node, after, 1);
     }
 
     /// <summary>
@@ -716,7 +768,7 @@ public sealed class LayoutTree
         Recalculate();
     }
 
-    private static Node? Tidy(Node node)
+    private Node? Tidy(Node node)
     {
         if (node is TileNode tile)
         {
@@ -726,36 +778,43 @@ public sealed class LayoutTree
         }
 
         var group = (GroupNode)node;
-        var children = new List<Node>(group.Items.Count);
-        var shares = new List<double>(group.Items.Count);
-
-        for (int i = 0; i < group.Items.Count; i++)
+        for (int i = 0; i < group.Items.Count;)
         {
             var child = Tidy(group.Items[i]);
-            if (child == null) continue;
+            if (child == null)
+            {
+                RemoveChild(group, i);
+                continue;
+            }
 
             if (child is GroupNode inner && inner.Orientation == group.Orientation)
             {
-                double innerTotal = inner.Shares.Sum();
-                for (int k = 0; k < inner.Items.Count; k++)
-                {
-                    children.Add(inner.Items[k]);
-                    shares.Add(group.Shares[i] * inner.Shares[k] / innerTotal);
-                }
+                // Its gaps move out with it, so they come off the space its children divide.
+                double gaps = GapShare(group) * (inner.Items.Count - 1);
+                double room = group.Shares[i] > 2 * gaps ? group.Shares[i] - gaps : group.Shares[i];
+                double scale = room / inner.Shares.Sum();
+                // The inner group was one child of this one, so its borders count as younger.
+                int age = group.Bonds.DefaultIfEmpty(0).Max();
+                int count = inner.Items.Count;
+
+                group.Items.RemoveAt(i);
+                group.Items.InsertRange(i, inner.Items);
+                group.Shares.RemoveAt(i);
+                group.Shares.InsertRange(i, inner.Shares.Select(s => s * scale));
+                group.Bonds.InsertRange(i, inner.Bonds.Select(b => b + age));
+                i += count;
             }
             else
             {
-                children.Add(child);
-                shares.Add(group.Shares[i]);
+                group.Items[i] = child;
+                i++;
             }
         }
 
-        if (children.Count == 0) return null;
-        if (children.Count == 1) return children[0];
+        if (group.Items.Count == 0) return null;
+        if (group.Items.Count == 1) return group.Items[0];
 
-        group.Items = children;
-        group.Shares = shares;
-        foreach (var child in children) child.Parent = group;
+        foreach (var child in group.Items) child.Parent = group;
         return group;
     }
 }

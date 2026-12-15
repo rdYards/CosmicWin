@@ -7,4 +7,7 @@
     <RootNamespace>CosmicWin.Layout</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CosmicWin.Layout.Tests" />
+  </ItemGroup>
 </Project>
