@@ -115,6 +115,7 @@ public static class NativeMethods
     public const uint EVENT_SYSTEM_MOVESIZEEND  = 0x000B;
     public const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
     public const uint EVENT_SYSTEM_MINIMIZEEND   = 0x0017;
+    public const uint EVENT_SYSTEM_DESKTOPSWITCH = 0x0020; // lock screen, UAC prompt, Ctrl+Alt+Del
     public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
     public const uint EVENT_OBJECT_CLOAKED     = 0x8017; // e.g. its virtual desktop went out of view
     public const uint EVENT_OBJECT_UNCLOAKED   = 0x8018;

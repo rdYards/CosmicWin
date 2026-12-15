@@ -614,6 +614,8 @@ public partial class App : Application
         if (owner is { IsSpecial: false } && !_workspaceManager.IsActive(owner)) QueueDesktopSync();
 
         _workspaceManager.UpdateFocus(hwnd);
+        // The keyboard hook sees nothing while an elevated window has the keyboard.
+        if (hwnd != IntPtr.Zero && NativeMethods.IsWindowOutOfReach(hwnd)) _keyboardHook.ResetHeldKeys();
         if (_paused) return;
 
         // Focusing a background tab of a stack (Alt+Tab, taskbar) makes it the front tab.
