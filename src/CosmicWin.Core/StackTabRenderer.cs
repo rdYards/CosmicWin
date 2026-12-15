@@ -1,12 +1,13 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using CosmicWin.Core.Interop;
 using CosmicWin.Layout;
-using Orientation = System.Windows.Controls.Orientation;
 
 namespace CosmicWin.Core;
 
@@ -14,13 +15,13 @@ namespace CosmicWin.Core;
 /// Draws the tab strip above every stack (a tile holding several windows): a rounded bar in
 /// the colours of Windows 11, with a tab per window showing its icon and title. The front
 /// one is raised and underlined in the outline's colour. Clicking a tab brings its window
-/// to the front; the cross or the middle button closes it.
+/// to the front; the cross or the middle button closes it. Dragging a tab along the strip
+/// reorders it, and dragging it off the strip moves the window like any drag-to-tile.
 /// Each strip is a small borderless window that never takes focus.
 /// </summary>
 public sealed class StackTabRenderer : IDisposable
 {
     // At 100% scaling.
-    private const double MaxTabWidth = 220;
     private const double MinWidthForTitle = 64;
     private const double MinWidthForClose = 112;
     /// <summary>Space between the bar and the window below it, where that window's outline runs.</summary>
@@ -34,7 +35,7 @@ public sealed class StackTabRenderer : IDisposable
         public required Window Window;
         public required IntPtr Hwnd;
         public required Border Bar;
-        public required StackPanel Panel;
+        public required UniformGrid Panel;
         public List<Tab> Tabs = new();
         public CosmicWin.Layout.Rect Shown;
     }
@@ -57,16 +58,86 @@ public sealed class StackTabRenderer : IDisposable
     private readonly Func<IntPtr, string> _titleOf;
     private readonly Action<IntPtr> _activate;
     private readonly Action<IntPtr> _close;
+    private readonly DragTileController _drag;
+    private readonly DispatcherTimer _dragTimer;
+    private IntPtr _pressed;
+    private NativeMethods.POINT _pressedAt;
+    private bool _dragging;
+    private IntPtr _pressedClose;
     private OverlayTheme _theme = new(Colors.CornflowerBlue, Dark: true);
 
     /// <param name="titleOf">Returns the caption of a window.</param>
     /// <param name="activate">Called when the user clicks a tab.</param>
     /// <param name="close">Called when the user closes a tab.</param>
-    public StackTabRenderer(Func<IntPtr, string> titleOf, Action<IntPtr> activate, Action<IntPtr> close)
+    /// <param name="drag">Moves tabs, and windows whose tab is dragged off the strip.</param>
+    public StackTabRenderer(Func<IntPtr, string> titleOf, Action<IntPtr> activate, Action<IntPtr> close,
+        DragTileController drag)
     {
         _titleOf = titleOf;
         _activate = activate;
         _close = close;
+        _drag = drag;
+        _dragTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(15) };
+        _dragTimer.Tick += (_, _) => FollowDrag();
+    }
+
+    // ──────────────── Dragging ────────────────
+
+    /// <summary>
+    /// The pointer is asked for rather than captured: bringing the tab's window to the front
+    /// on the press may take a capture away from the strip.
+    /// </summary>
+    private void Press(IntPtr hwnd)
+    {
+        if (!NativeMethods.GetCursorPos(out _pressedAt)) return;
+        _pressed = hwnd;
+        _dragging = false;
+        _dragTimer.Start();
+    }
+
+    private void FollowDrag()
+    {
+        bool held = NativeMethods.IsPrimaryButtonDown();
+        var tile = _strips.Keys.FirstOrDefault(t => t.Windows.Contains(_pressed));
+        if (tile == null || !NativeMethods.GetCursorPos(out var pt))
+        {
+            // The window closed, or the strip went away with a pause or a desktop switch.
+            if (_dragging) _drag.Cancel();
+            EndDrag();
+            return;
+        }
+
+        var strip = tile.HeaderRect;
+        if (!_dragging)
+        {
+            double tolerance = 5 * VisualTreeHelper.GetDpi(_strips[tile].Window).DpiScaleX; // a click, not a drag
+            _dragging = held && (Math.Abs(pt.X - _pressedAt.X) > tolerance || Math.Abs(pt.Y - _pressedAt.Y) > tolerance);
+            if (!_dragging)
+            {
+                if (!held) EndDrag();
+                return;
+            }
+        }
+
+        // A little above or below still counts, so a hand that is not quite steady pulls nothing out.
+        int slack = strip.Height / 2;
+        bool onStrip = pt.X >= strip.Left && pt.X < strip.Right && pt.Y >= strip.Top - slack && pt.Y < strip.Bottom + slack;
+        if (onStrip)
+            _drag.MoveTab(_pressed, (int)((long)(pt.X - strip.Left) * tile.Windows.Count / strip.Width));
+        else if (held)
+            _drag.Preview(_pressed, pt.X, pt.Y);
+
+        if (held) return;
+        var dropped = _pressed;
+        EndDrag();
+        if (!onStrip) _drag.Commit(dropped, pt.X, pt.Y);
+    }
+
+    private void EndDrag()
+    {
+        _dragTimer.Stop();
+        _pressed = IntPtr.Zero;
+        _dragging = false;
     }
 
     /// <summary>Takes effect with the next <see cref="Refresh"/>.</summary>
@@ -113,6 +184,7 @@ public sealed class StackTabRenderer : IDisposable
             var known = strip.Tabs.ToDictionary(t => t.Hwnd);
             strip.Tabs = tile.Windows.Select(w => known.TryGetValue(w, out var tab) ? tab : CreateTab(w)).ToList();
             strip.Panel.Children.Clear();
+            strip.Panel.Columns = strip.Tabs.Count;
             foreach (var tab in strip.Tabs) strip.Panel.Children.Add(tab.Root);
         }
 
@@ -133,8 +205,7 @@ public sealed class StackTabRenderer : IDisposable
         strip.Bar.BorderBrush = OverlayTheme.Solid(_theme.Outline);
 
         double scale = VisualTreeHelper.GetDpi(strip.Window).DpiScaleX;
-        double room = tile.HeaderRect.Width / scale - 4; // less the bar's own edges
-        double width = Math.Clamp(room / strip.Tabs.Count, 1, MaxTabWidth);
+        double width = tile.HeaderRect.Width / scale / strip.Tabs.Count; // the tabs share the whole strip
         bool focused = tile.Windows.Contains(NativeMethods.GetForegroundWindow());
 
         foreach (var tab in strip.Tabs)
@@ -144,7 +215,6 @@ public sealed class StackTabRenderer : IDisposable
             tab.Tip.Content = title;
             tab.Front = tab.Hwnd == tile.Active;
             tab.Focused = focused;
-            tab.Root.Width = Math.Max(1, width - 2); // its margin
             tab.Title.Visibility = width >= MinWidthForTitle ? Visibility.Visible : Visibility.Collapsed;
             tab.Close.Visibility = width >= MinWidthForClose ? Visibility.Visible : Visibility.Collapsed;
             Paint(tab);
@@ -244,10 +314,22 @@ public sealed class StackTabRenderer : IDisposable
         tab.Root.MouseLeave += (_, _) => Paint(tab);
         close.MouseEnter += (_, _) => Paint(tab);
         close.MouseLeave += (_, _) => Paint(tab);
-        close.MouseLeftButtonDown += (_, e) => e.Handled = true; // closing does not bring it to the front first
-        close.MouseLeftButtonUp += (_, e) => { e.Handled = true; _close(hwnd); };
+        // Closing does not bring it to the front first. A drag that ends on a cross closes nothing.
+        close.MouseLeftButtonDown += (_, e) => { e.Handled = true; _pressedClose = hwnd; };
+        close.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            if (_pressedClose == hwnd) _close(hwnd);
+            _pressedClose = IntPtr.Zero;
+        };
         // On the press, not the release: it feels immediate, as in a browser.
-        tab.Root.MouseLeftButtonDown += (_, e) => { e.Handled = true; _activate(hwnd); };
+        tab.Root.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            _pressedClose = IntPtr.Zero;
+            Press(hwnd);
+            _activate(hwnd);
+        };
         tab.Root.MouseUp += (_, e) =>
         {
             if (e.ChangedButton != MouseButton.Middle) return;
@@ -278,7 +360,7 @@ public sealed class StackTabRenderer : IDisposable
 
     private static Strip CreateStrip()
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(1, 0, 1, 0) };
+        var panel = new UniformGrid { Rows = 1, Margin = new Thickness(1, 0, 1, 0) };
         var bar = new Border
         {
             CornerRadius = new CornerRadius(6),
@@ -316,6 +398,7 @@ public sealed class StackTabRenderer : IDisposable
 
     public void Dispose()
     {
+        EndDrag();
         foreach (var strip in _strips.Values) strip.Window.Close();
         _strips.Clear();
     }

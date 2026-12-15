@@ -727,7 +727,7 @@ public sealed class LayoutTree
     /// <summary>
     /// Where would a window dragged to (x, y) land? Close to the edge of a group it lands
     /// beside the whole group; otherwise the tile under the pointer decides: its middle
-    /// third stacks the two, anywhere else splits the tile on the nearest side. Returns null
+    /// third or tab strip stacks the two, anywhere else splits the tile on the nearest side. Returns null
     /// outside the tree and over the dragged window's own tile.
     /// </summary>
     public DropTarget? HitTest(int x, int y, nint dragged)
@@ -735,6 +735,11 @@ public sealed class LayoutTree
         if (Root == null) return null;
         var room = Root.Rect;
         if (x < room.Left || x >= room.Right || y < room.Top || y >= room.Bottom) return null;
+
+        // On the tabs of another stack: join it.
+        var strip = Tiles.FirstOrDefault(t => t.IsStack && t.HeaderRect.Height > 0
+            && x >= t.HeaderRect.Left && x < t.HeaderRect.Right && y >= t.HeaderRect.Top && y < t.HeaderRect.Bottom);
+        if (strip != null && !strip.Items.Contains(dragged)) return Predict(dragged, strip.Active, DropZone.Center, 0);
 
         // Each group keeps a band along its edges; groups further in get what is left.
         var node = Root;
@@ -812,6 +817,20 @@ public sealed class LayoutTree
             g.Items.Add(c);
         }
         return g;
+    }
+
+    /// <summary>Move a tab to another position in its stack. False when that changes nothing.</summary>
+    public bool MoveTab(nint window, int index)
+    {
+        if (FindTile(window) is not { IsStack: true } stack) return false;
+        index = Math.Clamp(index, 0, stack.Items.Count - 1);
+        if (stack.Items[index] == window) return false;
+
+        nint front = stack.Active;
+        stack.Items.Remove(window);
+        stack.Items.Insert(index, window);
+        stack.ActiveIndex = stack.Items.IndexOf(front);
+        return true;
     }
 
     /// <summary>

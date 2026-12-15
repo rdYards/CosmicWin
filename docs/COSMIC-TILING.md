@@ -51,6 +51,7 @@ across monitors. `cosmicwinctl` cannot hold a key, so `dispatch swapwindow` is c
 | Where the pointer is | COSMIC | CosmicWin |
 |---|---|---|
 | Middle third of a tile | Stacks the two | Same. Before, it swapped them |
+| On the tabs of another stack | No rule of its own: the top of the tile | Joins it as a tab |
 | Elsewhere on a tile | Splits it on the nearest side, half each | Same |
 | Within 32 pixels of a group's edge | Beside the whole group | Same |
 | Between two windows of a group | Goes in between | Not yet: splits the nearer one |

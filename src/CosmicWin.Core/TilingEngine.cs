@@ -441,6 +441,12 @@ public sealed class TilingEngine
     public bool Drop(Workspace workspace, IntPtr dragged, DropTarget target)
         => workspace.Layout.Drop(dragged, target.Window, target.Zone, target.Levels);
 
+    /// <summary>Move a tab to another position in its stack.</summary>
+    public void MoveTab(Workspace workspace, IntPtr hwnd, int index)
+    {
+        if (workspace.Layout.MoveTab(hwnd, index)) LayoutChanged?.Invoke(workspace);
+    }
+
     /// <summary>Record which window of a stack is in front (called on focus changes).</summary>
     public void NoteFocus(Workspace workspace, IntPtr hwnd)
     {

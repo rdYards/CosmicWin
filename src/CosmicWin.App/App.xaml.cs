@@ -186,9 +186,10 @@ public partial class App : Application
             // Overlays: drop preview for drag-to-tile, tab strips above stacks
             _dropPreview = new DropPreviewOverlay();
             _dropPreview.Start();
-            _stackTabs = new StackTabRenderer(NativeMethods.GetWindowTitle, BringTabToFront,
-                close: hwnd => NativeMethods.PostMessage(hwnd, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero));
             _dragTile = new DragTileController(_workspaceManager, _tilingEngine, _monitorManager, _dropPreview);
+            _stackTabs = new StackTabRenderer(NativeMethods.GetWindowTitle, BringTabToFront,
+                close: hwnd => NativeMethods.PostMessage(hwnd, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero),
+                _dragTile);
 
             _dispatcher = new WindowDispatcher(_windowTracker, _workspaceManager, _tilingEngine, _monitorManager);
             _dispatcher.SetTerminalCommand(config.General.TerminalCommand);

@@ -290,6 +290,12 @@ public static class NativeMethods
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
 
+    private const int SM_SWAPBUTTON = 23;
+
+    /// <summary>Is the button used for clicking held, also when left and right are swapped?</summary>
+    public static bool IsPrimaryButtonDown() =>
+        (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) != 0 ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
+
     [DllImport("user32.dll")]
     public static extern short GetKeyState(int nVirtKey);
 

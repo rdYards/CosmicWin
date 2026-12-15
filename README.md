@@ -26,6 +26,7 @@ the COSMIC desktop.
   with the mouse.
 - **Stacks**: turn a tile into a stack and the windows in it share the space, with a tab
   strip on top. New windows opened while a stack is focused join it as tabs.
+  Drag a tab along the strip to reorder it, or off the strip to move that window elsewhere.
 - **Tree-aware move**: a window and the one it was opened beside form a pair. Moving along
   the pair trades places, moving across it turns side by side into top and bottom, and moving
   on joins the next stack or group and finally the next monitor. The rules are COSMIC's, see

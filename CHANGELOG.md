@@ -18,6 +18,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
   windows are new, so they are tiled afresh.
 - Auto-tiling can be switched on and off in the tray menu under Settings, for this workspace or
   for all of them. The latter is stored as `auto_tiling` in the config file.
+- Tabs of a stack can be dragged: along the strip to reorder them, off the strip to move the
+  window to another tile, or onto the tabs of another stack to join it.
 - Tabs of a stack can be closed with their cross or the middle mouse button.
 - Dragging a tile's border or corner with the mouse now resizes it and its neighbours make
   room. Before, the window snapped back to its old size.
@@ -39,7 +41,7 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
   preview covered CosmicWin's. Pausing or quitting switches it back on.
 - Moving tiles with the keyboard is animated when animations are on (tray menu, Settings).
 - Stack tabs look like part of Windows 11: program icon, light or dark, tinted with the border
-  colour, and a line under the front tab. The tab strip follows the monitor's scaling.
+  colour, and a line under the front tab. Together they fill the whole width of the tile. The tab strip follows the monitor's scaling.
 - The tray menu has the look of Windows 11's menus, light or dark.
 - The drop preview looks like Windows' own snap preview, light or dark, tinted with the
   border colour. It shows exactly the area the window will get, and an icon when it will

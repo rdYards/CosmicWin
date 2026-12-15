@@ -513,6 +513,34 @@ public class LayoutTreeTests
     }
 
     [Fact]
+    public void A_dragged_tab_takes_another_position_and_the_front_one_stays()
+    {
+        var tree = new LayoutTree();
+        Assert.True(tree.Load("S(1 2* 3)"));
+
+        Assert.True(tree.MoveTab(2, 0));
+        Assert.Equal("S(2* 1 3)", Text(tree));
+        Assert.True(tree.MoveTab(1, 99)); // past the end
+        Assert.Equal("S(2* 3 1)", Text(tree));
+        Assert.False(tree.MoveTab(3, 1)); // already there
+        Assert.False(tree.MoveTab(9, 0));
+        Assert.False(Open(1, 2).MoveTab(1, 1)); // not a stack
+        TreeAssert.WellFormed(tree);
+    }
+
+    [Fact]
+    public void Dropping_on_the_tabs_of_another_stack_joins_it()
+    {
+        var tree = Open(1);
+        Assert.True(tree.Load("H[1:S(1* 2) 1:S(3*)]"));
+
+        var hit = tree.HitTest(1400, 10, dragged: 2)!.Value; // also within the screen edge's band
+        Assert.Equal(DropZone.Center, hit.Zone);
+        Assert.True(tree.Drop(2, hit.Window, hit.Zone, hit.Levels));
+        Assert.Equal("H[S(1*) S(3 2*)]", Text(tree));
+    }
+
+    [Fact]
     public void A_saved_layout_loads_with_the_same_sizes_and_tabs()
     {
         var tree = Open(1, 2, 3);
