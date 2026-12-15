@@ -2,26 +2,33 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using CosmicWin.Core.Interop;
 using CosmicWin.Layout;
+using Microsoft.Win32;
 using Orientation = CosmicWin.Layout.Orientation;
 using Rect = CosmicWin.Layout.Rect;
 
 namespace CosmicWin.Core;
 
 /// <summary>
-/// The arrows shown while the resize keys are held: one round badge at every edge of the
-/// focused tile that can move, pointing the way that edge will go (out when growing, in when
-/// shrinking). Click-through, never takes focus, hidden from Alt+Tab.
+/// The arrows shown while the resize keys are held: one badge at every edge of the focused
+/// tile that can move, pointing the way that edge will go (out when growing, in when
+/// shrinking). Drawn like a Windows 11 flyout button (light or dark like the rest of
+/// Windows, Segoe icon, soft shadow) with a tint of the outline's colour.
+/// Click-through, never takes focus, hidden from Alt+Tab.
 /// </summary>
 public sealed class ResizeArrowsOverlay : IDisposable
 {
-    private const int BadgeSize = 40; // at 100% scaling
-    private const int EdgeMargin = 8;
+    // At 100% scaling. The window is larger than the button it shows, to leave room for its shadow.
+    private const int BadgeSize = 56;
+    private const int ButtonSize = 36;
+    private const int EdgeMargin = 2;
 
-    private sealed record Badge(Window Window, IntPtr Hwnd, Ellipse Disc, Polygon Arrow, RotateTransform Turn);
+    private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+    private sealed record Badge(Window Window, IntPtr Hwnd, Border Button, TextBlock Icon);
 
     private readonly Func<(Rect Area, IReadOnlyList<Direction> Edges, uint Dpi)?> _target;
     private readonly Dictionary<Direction, Badge> _badges = new();
@@ -29,8 +36,8 @@ public sealed class ResizeArrowsOverlay : IDisposable
     private Direction? _lit;
     private bool _active;
     private bool _outward;
-    private Brush _disc = Brushes.CornflowerBlue;
-    private Brush _arrow = Brushes.Black;
+    private Color _accent = Colors.CornflowerBlue;
+    private bool _dark = true;
 
     /// <param name="target">The focused tile, its movable edges and its DPI; null when it cannot be resized.</param>
     public ResizeArrowsOverlay(Func<(Rect Area, IReadOnlyList<Direction> Edges, uint Dpi)?> target)
@@ -42,16 +49,24 @@ public sealed class ResizeArrowsOverlay : IDisposable
 
     public void SetColor(string hex)
     {
-        Color c;
-        try { c = (Color)ColorConverter.ConvertFromString(hex); }
-        catch { c = Colors.CornflowerBlue; }
-
-        var brush = new SolidColorBrush(c);
-        brush.Freeze();
-        _disc = brush;
-        // Readable on light and dark accents alike.
-        _arrow = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 140 ? Brushes.Black : Brushes.White;
+        try { _accent = (Color)ColorConverter.ConvertFromString(hex); }
+        catch { _accent = Colors.CornflowerBlue; }
         Paint();
+    }
+
+    /// <summary>The app theme chosen under Windows' Settings > Personalization > Colors.</summary>
+    private static bool AppsUseDarkTheme()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(PersonalizeKey, writable: false);
+            return key?.GetValue("AppsUseLightTheme") is 0;
+        }
+        catch (Exception ex)
+        {
+            Logger.Instance.WarnOnce("app-theme", $"Could not read the Windows app theme, using light: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>The resize keys went down.</summary>
@@ -59,6 +74,8 @@ public sealed class ResizeArrowsOverlay : IDisposable
     {
         _active = true;
         _outward = outward;
+        _dark = AppsUseDarkTheme();
+        Paint();
         Refresh();
     }
 
@@ -106,7 +123,13 @@ public sealed class ResizeArrowsOverlay : IDisposable
         }
 
         bool forward = edge.IsForward() == _outward;
-        badge.Turn.Angle = (edge.Axis() == Orientation.Horizontal ? 0 : 90) + (forward ? 0 : 180);
+        badge.Icon.Text = (edge.Axis() == Orientation.Horizontal, forward) switch
+        {
+            (true, true) => "\uE72A",   // Forward
+            (true, false) => "\uE72B",  // Back
+            (false, true) => "\uE74B",  // Down
+            (false, false) => "\uE74A", // Up
+        };
 
         double scale = (dpi == 0 ? 96 : dpi) / 96.0;
         int size = (int)(BadgeSize * scale), margin = (int)(EdgeMargin * scale);
@@ -135,30 +158,55 @@ public sealed class ResizeArrowsOverlay : IDisposable
 
     private void Paint()
     {
+        // Windows' own flyout colours, with a little of the accent mixed in.
+        var surface = Mix(_dark ? Color.FromRgb(0x2C, 0x2C, 0x2C) : Color.FromRgb(0xF9, 0xF9, 0xF9), _accent, 0.14);
+        var outline = Mix(_dark ? Color.FromRgb(0x45, 0x45, 0x45) : Color.FromRgb(0xD6, 0xD6, 0xD6), _accent, 0.30);
+        // Pastel accents read well on dark but vanish on light: deepen them there.
+        var icon = _dark ? Mix(_accent, Colors.White, 0.25) : Mix(_accent, Colors.Black, 0.50);
+        bool brightAccent = 0.299 * _accent.R + 0.587 * _accent.G + 0.114 * _accent.B > 140;
+
         foreach (var (edge, badge) in _badges)
         {
-            bool lit = edge == _lit;
-            badge.Disc.Fill = lit ? _arrow : _disc;
-            badge.Disc.Stroke = lit ? _disc : _arrow;
-            badge.Arrow.Fill = lit ? _disc : _arrow;
+            bool lit = edge == _lit; // like a pressed accent button
+            badge.Button.Background = Solid(lit ? _accent : surface);
+            badge.Button.BorderBrush = Solid(lit ? _accent : outline);
+            badge.Icon.Foreground = Solid(!lit ? icon : brightAccent ? Colors.Black : Colors.White);
         }
+    }
+
+    private static Color Mix(Color a, Color b, double amount) => Color.FromRgb(
+        (byte)(a.R + (b.R - a.R) * amount),
+        (byte)(a.G + (b.G - a.G) * amount),
+        (byte)(a.B + (b.B - a.B) * amount));
+
+    private static Brush Solid(Color c)
+    {
+        var brush = new SolidColorBrush(c);
+        brush.Freeze();
+        return brush;
     }
 
     private static Badge Create()
     {
-        var turn = new RotateTransform(0, 20, 20);
-        var disc = new Ellipse { Width = 40, Height = 40, StrokeThickness = 2 };
-        var arrow = new Polygon // points right
+        var icon = new TextBlock
         {
-            Points = new PointCollection
-            {
-                new(9, 17), new(20, 17), new(20, 10), new(31, 20), new(20, 30), new(20, 23), new(9, 23),
-            },
-            RenderTransform = turn,
+            // Windows 11's icon font, or Windows 10's: the same arrows at the same codes.
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 16,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        var canvas = new Canvas { Width = 40, Height = 40 };
-        canvas.Children.Add(disc);
-        canvas.Children.Add(arrow);
+        var button = new Border
+        {
+            Width = ButtonSize,
+            Height = ButtonSize,
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Effect = new DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Direction = 270, Opacity = 0.28 },
+            Child = icon,
+        };
+        var room = new Grid { Width = BadgeSize, Height = BadgeSize };
+        room.Children.Add(button);
 
         var window = new Window
         {
@@ -176,7 +224,7 @@ public sealed class ResizeArrowsOverlay : IDisposable
             Height = 1,
             Left = -10000,
             Top = -10000,
-            Content = new Viewbox { Child = canvas }, // fills whatever size the window gets
+            Content = new Viewbox { Child = room }, // fills whatever size the window gets
         };
         window.Show();
         var hwnd = new WindowInteropHelper(window).Handle;
@@ -185,7 +233,7 @@ public sealed class ResizeArrowsOverlay : IDisposable
         NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE,
             exStyle | (int)NativeMethods.WS_EX_TRANSPARENT | (int)NativeMethods.WS_EX_TOOLWINDOW
                     | (int)NativeMethods.WS_EX_NOACTIVATE);
-        return new Badge(window, hwnd, disc, arrow, turn);
+        return new Badge(window, hwnd, button, icon);
     }
 
     public void Dispose()

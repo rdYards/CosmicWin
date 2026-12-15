@@ -687,7 +687,9 @@ public partial class App : Application
             config.Layout.Rounding);
         _stackTabs?.UpdateTheme(config.Theme.BorderActive, config.Theme.BorderInactive);
         _dropPreview?.SetColor(config.Theme.BorderActive);
-        _resizeArrows?.SetColor(config.Theme.BorderActive);
+        // The same colour as the outline it belongs to, which prefers its gradient.
+        var gradient = config.Theme.BorderActiveGradient;
+        _resizeArrows?.SetColor(gradient.Count >= 2 ? gradient[0] : config.Theme.BorderActive);
     }
 
     private void OnConfigChanged(CosmicWinConfig config)
