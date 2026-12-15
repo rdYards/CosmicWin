@@ -28,6 +28,7 @@ public class InvariantTests
         var tree = new LayoutTree();
         tree.Calculate(area, gap, stackHeader: 28);
         var model = new List<nint>();
+        var left = new List<nint>();
         nint next = 1;
 
         for (int step = 0; step < 400; step++)
@@ -51,8 +52,16 @@ public class InvariantTests
                 {
                     nint w = Pick();
                     what = $"Remove({w})";
-                    Assert.True(tree.Remove(w));
+                    Assert.True(rng.Next(2) == 0 ? tree.Remove(w) : tree.SetAside(w));
                     model.Remove(w);
+                    left.Add(w);
+                }
+                else if (op < 40 && left.Count > 0 && model.Count < MaxWindows)
+                {
+                    nint w = left[rng.Next(left.Count)];
+                    what = $"Restore({w})";
+                    if (tree.Restore(w)) model.Add(w);
+                    left.Remove(w);
                 }
                 else if (op < 58)
                 {
@@ -212,6 +221,15 @@ public class InvariantTests
             foreach (var w in windows.Where(w => w != focused)) Same(w, "opening");
             tree.Remove(99);
             foreach (var w in windows) Same(w, "closing");
+
+            tree.SetAside(focused);
+            if (windows.Count > 1)
+            {
+                Assert.True(tree.Restore(focused), $"seed {seed}, step {step}: {focused} found no way back to {start}");
+                foreach (var w in windows) Same(w, "floating and tiling");
+            }
+            else tree.Insert(focused);
+            TreeAssert.WellFormed(tree);
 
             void Same(nint w, string when)
             {

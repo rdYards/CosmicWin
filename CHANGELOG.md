@@ -25,7 +25,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
   and let go. It also works across monitors.
 - Dropping a dragged window on the middle of another stacks the two instead of swapping them,
   and dropping it close to the edge of a group puts it beside the whole group.
-- A minimized, floating or fullscreen window goes back to its old place and size.
+- A minimized, floating or fullscreen window goes back to its old place and size,
+  also to its tab in a stack.
 - A window sent to the next monitor lands on the side it comes from.
 - While CosmicWin tiles, Windows no longer snaps windows dragged to the edge of the screen: its
   preview covered CosmicWin's. Pausing or quitting switches it back on.

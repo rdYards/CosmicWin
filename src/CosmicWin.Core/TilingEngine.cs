@@ -56,16 +56,16 @@ public sealed class TilingEngine
     private static nint FocusedHandle(Workspace workspace) =>
         workspace.FocusHistory.FirstOrDefault(w => workspace.Layout.Contains(w.Handle))?.Handle ?? IntPtr.Zero;
 
-    /// <summary>Add a window next to the focused one.</summary>
+    /// <summary>Add a window: where it was before (unfloated), or else next to the focused one.</summary>
     public void AddWindow(Workspace workspace, IntPtr hwnd)
     {
         if (!workspace.TilingEnabled) return;
         Measure(workspace);
-        workspace.Layout.Insert(hwnd, FocusedHandle(workspace));
+        if (!workspace.Layout.Restore(hwnd)) workspace.Layout.Insert(hwnd, FocusedHandle(workspace));
     }
 
-    /// <summary>Remove a window; its neighbours take over the space.</summary>
-    public void RemoveWindow(Workspace workspace, IntPtr hwnd) => workspace.Layout.Remove(hwnd);
+    /// <summary>Remove a window; its neighbours take over the space until it comes back.</summary>
+    public void RemoveWindow(Workspace workspace, IntPtr hwnd) => workspace.Layout.SetAside(hwnd);
 
     /// <summary>
     /// Bring the tree in line with the workspace's windows: stale ones are removed, new

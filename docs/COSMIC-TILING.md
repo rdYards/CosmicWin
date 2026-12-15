@@ -19,7 +19,7 @@ front.
 | A group with one window left | Replaced by that window | Same |
 | Closing a window | Only its own group takes the space | Same |
 | Opening with nothing focused | Pairs the new window with the whole layout | Splits the largest tile |
-| A minimized window that comes back | Returns to its old place and size | Same, if that place still exists |
+| A minimized window that comes back | Returns to its old place and size | Same, if that place still exists. Also for floating and fullscreen windows, and tabs return to their stack |
 
 ## Moving (`Win+Shift+arrow`)
 

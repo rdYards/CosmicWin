@@ -29,7 +29,12 @@ public sealed class LayoutTree
     private readonly Dictionary<nint, FormerPlace> _formerPlaces = new();
     private const int MaxFormerPlaces = 64;
 
-    private sealed record FormerPlace(GroupNode Parent, Node? Sibling, Orientation Orientation, int Index, double[] Shares);
+    private sealed record FormerPlace(GroupNode? Parent, Node? Sibling, Orientation Orientation, int Index, double[] Shares)
+    {
+        /// <summary>For a tab: the stack it was in. <see cref="Index"/> is then its position there.</summary>
+        public TileNode? Stack { get; init; }
+        public bool WasStack { get; init; }
+    }
 
     public Node? Root { get; private set; }
 
@@ -202,31 +207,60 @@ public sealed class LayoutTree
         foreach (var w in Windows.ToList())
         {
             if (wanted.Contains(w)) continue;
-            RememberPlace(w);
-            Remove(w);
+            SetAside(w);
         }
         foreach (var w in tiled)
-            if (!ReturnToPlace(w)) Insert(w, focused);
+            if (!Restore(w)) Insert(w, focused);
+    }
+
+    /// <summary>Remove a window that may come back (floated, minimized), and remember where it was.</summary>
+    public bool SetAside(nint window)
+    {
+        RememberPlace(window);
+        return Remove(window);
     }
 
     private void RememberPlace(nint window)
     {
         var tile = FindTile(window);
         _formerPlaces.Remove(window);
-        if (tile is not { Parent: { } parent, Items.Count: 1 }) return;
+        if (tile == null) return;
         if (_formerPlaces.Count >= MaxFormerPlaces) _formerPlaces.Clear(); // closed windows never come back
+
+        if (tile.Items.Count > 1)
+        {
+            _formerPlaces[window] = new(null, null, default, tile.Items.IndexOf(window), []) { Stack = tile };
+            return;
+        }
+        if (tile.Parent is not { } parent) return;
 
         int index = parent.Items.IndexOf(tile);
         var sibling = parent.Items.Count == 2 ? parent.Items[1 - index] : null;
-        _formerPlaces[window] = new(parent, sibling, parent.Orientation, index, parent.Shares.ToArray());
+        _formerPlaces[window] = new(parent, sibling, parent.Orientation, index, parent.Shares.ToArray()) { WasStack = tile.IsStack };
     }
 
-    private bool ReturnToPlace(nint window)
+    /// <summary>Put a window back where it was before <see cref="SetAside"/>. False when that place is gone.</summary>
+    public bool Restore(nint window)
     {
         if (!_formerPlaces.Remove(window, out var place) || Root == null || Contains(window)) return false;
 
-        var tile = new TileNode(window);
-        if (IsInTree(place.Parent))
+        if (place.Stack is { } stack)
+        {
+            if (!IsInTree(stack)) return false;
+            if (stack.IsStack)
+            {
+                stack.ActiveIndex = Math.Min(place.Index, stack.Items.Count);
+                stack.Items.Insert(stack.ActiveIndex, window);
+            }
+            else
+            {
+                Insert(window, stack.Active); // no stack any more, but still the same spot
+            }
+            return true;
+        }
+
+        var tile = new TileNode(window) { IsStack = place.WasStack };
+        if (place.Parent != null && IsInTree(place.Parent))
         {
             var group = place.Parent;
             if (group.Orientation == place.Orientation && group.Items.Count + 1 == place.Shares.Length)

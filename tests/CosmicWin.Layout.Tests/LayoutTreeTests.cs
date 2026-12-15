@@ -469,6 +469,50 @@ public class LayoutTreeTests
     }
 
     [Fact]
+    public void A_floated_window_returns_to_its_place_whatever_has_the_focus()
+    {
+        var tree = Open(1, 2, 3); // H[1 V[2 3]]
+        tree.MoveEdge(2, Direction.Down, 100);
+        var before = RectOf(tree, 2);
+
+        Assert.True(tree.SetAside(2));
+        Assert.Equal("H[1 3]", Text(tree));
+        Assert.True(tree.Restore(2));
+
+        Assert.Equal("H[1 V[2 3]]", Text(tree));
+        Assert.Equal(before, RectOf(tree, 2));
+        Assert.False(tree.Restore(2)); // already back
+        Assert.False(tree.Restore(9)); // never here
+    }
+
+    [Fact]
+    public void A_floated_tab_returns_to_its_position_in_the_stack()
+    {
+        var tree = Open(1, 2);
+        tree.ToggleStack(2);
+        tree.Insert(3, 2);
+        tree.Insert(4, 3); // H[1 S(2 3 4*)]
+
+        tree.SetAside(3);
+        Assert.Equal("H[1 S(2 4*)]", Text(tree));
+        Assert.True(tree.Restore(3));
+        Assert.Equal("H[1 S(2 3* 4)]", Text(tree));
+
+        // The stack was dissolved in the meantime: beside the windows it was with.
+        tree.SetAside(3);
+        tree.ToggleStack(2); // H[1 V[2 4]]
+        Assert.True(tree.Restore(3));
+        Assert.Equal("H[1 V[H[2 3] 4]]", Text(tree));
+
+        // A stack with a single window in it comes back as a stack.
+        tree = Open(1, 2);
+        tree.ToggleStack(2);
+        tree.SetAside(2);
+        Assert.True(tree.Restore(2));
+        Assert.Equal("H[1 S(2*)]", Text(tree));
+    }
+
+    [Fact]
     public void A_window_whose_old_place_is_gone_opens_beside_the_focused_one()
     {
         var tree = Open(1, 2, 3); // H[1 V[2 3]]
