@@ -58,6 +58,10 @@ if it wrote anything machine-wide.
 - The build job, which runs the project's and its dependencies' code, has a read-only token
   and no secrets. Only the `publish` job can write, and it runs nothing from the repository.
 - Packages come from nuget.org only ([`nuget.config`](../nuget.config)).
+- Every package, transitive ones included, is pinned by content hash in the
+  `packages.lock.json` files. CI and the release restore in locked mode and fail if anything
+  else would be resolved, or if a package has a known vulnerability. After changing a
+  package reference, run `dotnet restore --force-evaluate` and commit the lock files.
 - Inno Setup is the copy on the runner image; nothing is downloaded and run at release time
   except komac for winget, which is checked against a fixed SHA-256.
 - `publish` and `winget` run in the `release` environment, which only accepts tags
