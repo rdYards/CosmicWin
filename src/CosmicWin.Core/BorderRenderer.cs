@@ -32,18 +32,11 @@ public sealed class BorderRenderer : IDisposable
     private int _lastRegionW;
     private int _lastRegionH;
 
-    // More often than the screen is redrawn is of no use, and a moving window sends far more events.
+    // Following every event of a window that is being dragged takes longer than Windows needs
+    // to send the next one, and then this thread gets to nothing else until the drag is over.
     private const long MinUpdateMs = 16;
     private long _lastUpdateTick;
     private bool _updateQueued;
-
-    /// <summary>
-    /// The window the user holds by its title bar or border, if any. Placing the outline
-    /// behind it then does not return until they let go, and holds up everything else on
-    /// this thread; so for that long the outline only follows, and keeps its place in the
-    /// window order.
-    /// </summary>
-    public IntPtr HeldWindow { get; set; }
 
     /// <summary>The outlined window moved or changed size. Raised for every event: keep it cheap.</summary>
     public event Action<IntPtr>? TrackedWindowMoved;
@@ -287,8 +280,7 @@ public sealed class BorderRenderer : IDisposable
 
             // Skip update if nothing changed (avoid redundant SetWindowPos)
             bool behindWindow = NativeMethods.GetWindow(_trackedHwnd, NativeMethods.GW_HWNDNEXT) == _borderHwnd;
-            bool keepOrder = behindWindow || _trackedHwnd == HeldWindow;
-            if (keepOrder && rect.Left == _lastRect.Left && rect.Top == _lastRect.Top &&
+            if (behindWindow && rect.Left == _lastRect.Left && rect.Top == _lastRect.Top &&
                 rect.Right == _lastRect.Right && rect.Bottom == _lastRect.Bottom)
                 return;
             _lastRect = rect;
@@ -304,14 +296,9 @@ public sealed class BorderRenderer : IDisposable
             UpdateWindowRegion(w, h);
 
             // Direct Win32 repositioning — no WPF layout pass, minimal latency
-            long started = System.Diagnostics.Stopwatch.GetTimestamp();
-            NativeMethods.SetWindowPos(_borderHwnd, keepOrder ? IntPtr.Zero : _trackedHwnd,
+            NativeMethods.SetWindowPos(_borderHwnd, _trackedHwnd,
                 x, y, w, h,
-                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW
-                | (keepOrder ? NativeMethods.SWP_NOZORDER : 0));
-            double ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            if (ms >= 100)
-                Logger.Instance.WarnOnce("slow-border", $"Placing the outline took {ms:0} ms (window order {(keepOrder ? "kept" : "changed")}); nothing else ran meanwhile.");
+                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
         }
         catch (Exception ex)
         {
