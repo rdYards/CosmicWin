@@ -3,6 +3,14 @@ using CosmicWin.Core.Interop;
 
 namespace CosmicWin.Core;
 
+/// <summary>Why a window is, or is not, managed. Written to the log by its name.</summary>
+public enum WindowVerdict
+{
+    Manage, NotAWindow, Invisible, NoTitle, Child, Disabled, Elevated, ToolWindow, NoActivate,
+    Cloaked, OffScreen, TooSmall, SystemWindow, PopupOrDialog, OwnProcess, ExcludedClass,
+    ExcludedProcess, PictureInPicture,
+}
+
 /// <summary>
 /// Represents a window being managed by CosmicWin.
 /// </summary>
@@ -47,7 +55,7 @@ public class ManagedWindow
 
     // Used in log lines. Deliberately the process name, not the title: captions can hold
     // document names, mail subjects or browser tabs, and logs get shared for bug reports.
-    public override string ToString() => $"[{Handle}] {ProcessName} WS={WorkspaceId} Mon={MonitorIndex}";
+    public override string ToString() => $"[{Handle}] {ProcessName} class={ClassName} WS={WorkspaceId} Mon={MonitorIndex}{(IsFloating ? " floating" : "")}{(IsMinimized ? " minimized" : "")}";
 }
 
 /// <summary>
@@ -219,8 +227,10 @@ public sealed class WindowTracker : IDisposable
             NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
             return NativeMethods.GetProcessName(pid);
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.Instance.LogOnce(Logger.Level.DEBUG, "procname|" + ex.GetType().Name,
+                $"Could not read the process name of [{hwnd}]: {ex.GetType().Name}: {ex.Message}");
             return string.Empty;
         }
     }
@@ -272,7 +282,18 @@ public sealed class WindowTracker : IDisposable
             IntPtr.Zero, _minimizeEndCallback,
             0, 0, NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
 
-        Logger.Instance.Info("Window event hooks installed");
+        var hooks = new (string name, IntPtr handle)[]
+        {
+            ("create", _eventHookCreate), ("destroy", _eventHookDestroy), ("foreground", _eventHookForeground),
+            ("move/size end", _eventHookMoveSizeEnd), ("minimize start", _eventHookMinimizeStart),
+            ("minimize end", _eventHookMinimizeEnd),
+        };
+        var missing = hooks.Where(h => h.handle == IntPtr.Zero).Select(h => h.name).ToList();
+        if (missing.Count == 0)
+            Logger.Instance.Info("Window event hooks installed");
+        else
+            Logger.Instance.Error($"Window event hooks NOT installed: {string.Join(", ", missing)}. " +
+                                  "CosmicWin will not notice those window events.");
 
         // Enumerate existing windows
         EnumerateExistingWindows(monitorManager);
@@ -356,35 +377,69 @@ public sealed class WindowTracker : IDisposable
     /// </summary>
     public bool IsManageableWindow(IntPtr hwnd)
     {
-        if (hwnd == IntPtr.Zero) return false;
-        if (!NativeMethods.IsWindow(hwnd)) return false;
-        if (!NativeMethods.IsWindowVisible(hwnd)) return false;
+        var verdict = Classify(hwnd);
+        NoteVerdict(hwnd, verdict);
+        return verdict == WindowVerdict.Manage;
+    }
+
+    private readonly HashSet<(IntPtr, WindowVerdict)> _notedVerdicts = new();
+
+    /// <summary>
+    /// Write down, once per window and reason, why a real-looking window is left alone.
+    /// "Why doesn't program X tile?" is answered by this line. No title is logged.
+    /// </summary>
+    private void NoteVerdict(IntPtr hwnd, WindowVerdict verdict)
+    {
+        // Invisible, untitled and child windows come by the thousand and are never a surprise.
+        if (verdict is WindowVerdict.Manage or WindowVerdict.NotAWindow or WindowVerdict.Invisible
+            or WindowVerdict.NoTitle or WindowVerdict.Child or WindowVerdict.OwnProcess)
+            return;
+
+        lock (_notedVerdicts)
+        {
+            if (_notedVerdicts.Count > 4000) _notedVerdicts.Clear();
+            if (!_notedVerdicts.Add((hwnd, verdict))) return;
+        }
+
+        uint style = (uint)NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_STYLE);
+        uint exStyle = (uint)NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
+        Logger.Instance.Debug($"Window left alone: [{hwnd}] {GetProcessNameForWindow(hwnd)} " +
+                              $"class={NativeMethods.GetWindowClassName(hwnd)} style=0x{style:X8} ex=0x{exStyle:X8} " +
+                              $"reason={verdict}");
+    }
+
+    /// <summary>Decide whether a window is managed, and if not, why not.</summary>
+    public WindowVerdict Classify(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return WindowVerdict.NotAWindow;
+        if (!NativeMethods.IsWindow(hwnd)) return WindowVerdict.NotAWindow;
+        if (!NativeMethods.IsWindowVisible(hwnd)) return WindowVerdict.Invisible;
 
         // Skip windows with no title
         int titleLen = NativeMethods.GetWindowTextLength(hwnd);
-        if (titleLen == 0) return false;
+        if (titleLen == 0) return WindowVerdict.NoTitle;
 
         // ── Style checks (Komorebi pattern) ──
         uint style = (uint)NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_STYLE);
         uint exStyle = (uint)NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
 
         // Must not be a child window
-        if ((style & NativeMethods.WS_CHILD) != 0) return false;
+        if ((style & NativeMethods.WS_CHILD) != 0) return WindowVerdict.Child;
 
         // Skip disabled windows (WS_DISABLED) — Komorebi filters these out
-        if ((style & NativeMethods.WS_DISABLED) != 0) return false;
+        if ((style & NativeMethods.WS_DISABLED) != 0) return WindowVerdict.Disabled;
 
         // Skip elevated windows (Task Manager, admin consoles): CosmicWin runs unelevated
         // and Windows will not let it move them.
-        if (NativeMethods.IsWindowOutOfReach(hwnd)) return false;
+        if (NativeMethods.IsWindowOutOfReach(hwnd)) return WindowVerdict.Elevated;
 
         // Skip tool windows (unless they also have APPWINDOW)
         if ((exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0 &&
             (exStyle & NativeMethods.WS_EX_APPWINDOW) == 0)
-            return false;
+            return WindowVerdict.ToolWindow;
 
         // Skip NOACTIVATE windows
-        if ((exStyle & NativeMethods.WS_EX_NOACTIVATE) != 0) return false;
+        if ((exStyle & NativeMethods.WS_EX_NOACTIVATE) != 0) return WindowVerdict.NoActivate;
 
         // NOTE: We intentionally do NOT filter WS_EX_NOREDIRECTIONBITMAP here.
         // Many modern apps (Edge, Chrome, VS Code, Electron apps) use DirectComposition
@@ -393,18 +448,18 @@ public sealed class WindowTracker : IDisposable
         // check below already covers actual XAML/Composition host windows.
 
         // Skip cloaked windows (UWP/XAML Islands phantom windows)
-        if (NativeMethods.IsWindowCloaked(hwnd)) return false;
+        if (NativeMethods.IsWindowCloaked(hwnd)) return WindowVerdict.Cloaked;
 
         // Skip windows with no meaningful size (tiny/offscreen utility windows).
         if (NativeMethods.GetWindowRect(hwnd, out var initRect))
         {
-            if (initRect.Left <= -10000 || initRect.Top <= -10000) return false;
-            if (initRect.Width < 50 || initRect.Height < 50) return false;
+            if (initRect.Left <= -10000 || initRect.Top <= -10000) return WindowVerdict.OffScreen;
+            if (initRect.Width < 50 || initRect.Height < 50) return WindowVerdict.TooSmall;
         }
 
         // Skip known system windows
         string className = NativeMethods.GetWindowClassName(hwnd);
-        if (IsSystemWindow(className)) return false;
+        if (IsSystemWindow(className)) return WindowVerdict.SystemWindow;
 
         // Popup-/Dialog-/Unterfenster werden standardmäßig nicht getrackt/getiled.
         // Optional können bestimmte Prozesse/Klassen explizit freigegeben werden.
@@ -421,30 +476,30 @@ public sealed class WindowTracker : IDisposable
             }
 
             if (!popupClassAllowed && !popupProcessAllowed)
-                return false;
+                return WindowVerdict.PopupOrDialog;
         }
 
         // Skip our own process's windows (border, topbar, etc.)
         NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
-        if (pid == _ownPid) return false;
+        if (pid == _ownPid) return WindowVerdict.OwnProcess;
 
         // Skip excluded class names
         if (_excludedClassNames.Count > 0 && _excludedClassNames.Contains(className))
-            return false;
+            return WindowVerdict.ExcludedClass;
 
         // Skip excluded process names
         if (_excludedProcessNames.Count > 0)
         {
             string procName = GetProcessNameForWindow(hwnd);
             if (_excludedProcessNames.Contains(procName))
-                return false;
+                return WindowVerdict.ExcludedProcess;
         }
 
         // Skip Picture-in-Picture windows (browser PiP, media PiP, etc.)
         if (IsPictureInPictureWindow(hwnd, exStyle))
-            return false;
+            return WindowVerdict.PictureInPicture;
 
-        return true;
+        return WindowVerdict.Manage;
     }
 
     /// <summary>
