@@ -6,7 +6,6 @@ using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using CosmicWin.Core.Interop;
 using CosmicWin.Layout;
-using Microsoft.Win32;
 using Orientation = CosmicWin.Layout.Orientation;
 using Rect = CosmicWin.Layout.Rect;
 
@@ -26,8 +25,6 @@ public sealed class ResizeArrowsOverlay : IDisposable
     private const int ButtonSize = 36;
     private const int EdgeMargin = 2;
 
-    private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-
     private sealed record Badge(Window Window, IntPtr Hwnd, Border Button, TextBlock Icon);
 
     private readonly Func<(Rect Area, IReadOnlyList<Direction> Edges, uint Dpi)?> _target;
@@ -36,8 +33,7 @@ public sealed class ResizeArrowsOverlay : IDisposable
     private Direction? _lit;
     private bool _active;
     private bool _outward;
-    private Color _accent = Colors.CornflowerBlue;
-    private bool _dark = true;
+    private OverlayTheme _theme = new(Colors.CornflowerBlue, Dark: true);
 
     /// <param name="target">The focused tile, its movable edges and its DPI; null when it cannot be resized.</param>
     public ResizeArrowsOverlay(Func<(Rect Area, IReadOnlyList<Direction> Edges, uint Dpi)?> target)
@@ -49,24 +45,8 @@ public sealed class ResizeArrowsOverlay : IDisposable
 
     public void SetColor(string hex)
     {
-        try { _accent = (Color)ColorConverter.ConvertFromString(hex); }
-        catch { _accent = Colors.CornflowerBlue; }
+        _theme = _theme with { Accent = OverlayTheme.ParseAccent(hex) };
         Paint();
-    }
-
-    /// <summary>The app theme chosen under Windows' Settings > Personalization > Colors.</summary>
-    private static bool AppsUseDarkTheme()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(PersonalizeKey, writable: false);
-            return key?.GetValue("AppsUseLightTheme") is 0;
-        }
-        catch (Exception ex)
-        {
-            Logger.Instance.WarnOnce("app-theme", $"Could not read the Windows app theme, using light: {ex.Message}");
-            return false;
-        }
     }
 
     /// <summary>The resize keys went down.</summary>
@@ -74,7 +54,7 @@ public sealed class ResizeArrowsOverlay : IDisposable
     {
         _active = true;
         _outward = outward;
-        _dark = AppsUseDarkTheme();
+        _theme = _theme with { Dark = OverlayTheme.AppsUseDarkTheme() };
         Paint();
         Refresh();
     }
@@ -158,32 +138,13 @@ public sealed class ResizeArrowsOverlay : IDisposable
 
     private void Paint()
     {
-        // Windows' own flyout colours, with a little of the accent mixed in.
-        var surface = Mix(_dark ? Color.FromRgb(0x2C, 0x2C, 0x2C) : Color.FromRgb(0xF9, 0xF9, 0xF9), _accent, 0.14);
-        var outline = Mix(_dark ? Color.FromRgb(0x45, 0x45, 0x45) : Color.FromRgb(0xD6, 0xD6, 0xD6), _accent, 0.30);
-        // Pastel accents read well on dark but vanish on light: deepen them there.
-        var icon = _dark ? Mix(_accent, Colors.White, 0.25) : Mix(_accent, Colors.Black, 0.50);
-        bool brightAccent = 0.299 * _accent.R + 0.587 * _accent.G + 0.114 * _accent.B > 140;
-
         foreach (var (edge, badge) in _badges)
         {
             bool lit = edge == _lit; // like a pressed accent button
-            badge.Button.Background = Solid(lit ? _accent : surface);
-            badge.Button.BorderBrush = Solid(lit ? _accent : outline);
-            badge.Icon.Foreground = Solid(!lit ? icon : brightAccent ? Colors.Black : Colors.White);
+            badge.Button.Background = OverlayTheme.Solid(lit ? _theme.Accent : _theme.Surface);
+            badge.Button.BorderBrush = OverlayTheme.Solid(lit ? _theme.Accent : _theme.Outline);
+            badge.Icon.Foreground = OverlayTheme.Solid(lit ? _theme.IconOnAccent : _theme.Icon);
         }
-    }
-
-    private static Color Mix(Color a, Color b, double amount) => Color.FromRgb(
-        (byte)(a.R + (b.R - a.R) * amount),
-        (byte)(a.G + (b.G - a.G) * amount),
-        (byte)(a.B + (b.B - a.B) * amount));
-
-    private static Brush Solid(Color c)
-    {
-        var brush = new SolidColorBrush(c);
-        brush.Freeze();
-        return brush;
     }
 
     private static Badge Create()
