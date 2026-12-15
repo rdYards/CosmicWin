@@ -450,6 +450,36 @@ public sealed class LayoutTree
     }
 
     /// <summary>
+    /// Move one named edge of a window's tile: outward grows the window on that side at the
+    /// neighbour's expense, inward gives the space back. The border belongs to the nearest
+    /// enclosing group along that axis in which the tile has a neighbour on that side; an
+    /// edge that lies on the edge of the screen does not move.
+    /// </summary>
+    public bool ResizeEdge(nint window, Direction edge, bool outward, double step = 0.035)
+    {
+        var tile = FindTile(window);
+        if (tile == null) return false;
+
+        var axis = edge.Axis();
+        bool forward = edge.IsForward();
+
+        for (Node current = tile; current.Parent != null; current = current.Parent)
+        {
+            var group = current.Parent;
+            if (group.Orientation != axis) continue;
+
+            int i = group.Items.IndexOf(current);
+            if (forward ? i >= group.Items.Count - 1 : i <= 0) continue; // no neighbour here, look further out
+
+            // The border after child `lo`. Positive fractions move it towards the end,
+            // which is outward for a trailing edge and inward for a leading one.
+            int lo = forward ? i : i - 1;
+            return MoveBorder(group, lo, (forward == outward ? 1 : -1) * step);
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Move the border after child <paramref name="index"/> of a group by a fraction of the
     /// group's size (positive = towards the end). Used by keyboard and mouse resizing.
     /// </summary>
