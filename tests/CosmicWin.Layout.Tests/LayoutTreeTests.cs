@@ -580,6 +580,31 @@ public class LayoutTreeTests
         Assert.Equal(480, RectOf(tree, 3).Width);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8)]
+    public void Resizing_against_another_group_leaves_the_far_edge_and_the_partner_alone(int gap)
+    {
+        // H[H[1 3] H[2 4]]: the right border of 3 belongs to the outer group.
+        var tree = OpenOn(new Rect(0, 0, 5120, 1440), gap, 1, 2);
+        tree.Insert(3, 1);
+        tree.Insert(4, 2);
+        var (one, three, two, four) = (RectOf(tree, 1), RectOf(tree, 3), RectOf(tree, 2), RectOf(tree, 4));
+
+        for (int i = 0; i < 5; i++) Assert.True(tree.ResizeEdge(3, Direction.Right, outward: true));
+
+        int moved = RectOf(tree, 3).Right - three.Right;
+        Assert.True(moved > 500);
+        Assert.Equal(one, RectOf(tree, 1));
+        Assert.Equal(three with { Right = three.Right + moved }, RectOf(tree, 3));
+        Assert.Equal(two with { Left = two.Left + moved }, RectOf(tree, 2));
+        Assert.Equal(four, RectOf(tree, 4));
+
+        while (tree.ResizeEdge(3, Direction.Right, outward: true)) { } // until 2 is at its smallest
+        Assert.True(RectOf(tree, 2).Width > 50);
+        Assert.Equal(four, RectOf(tree, 4));
+    }
+
     [Fact]
     public void ResizeEdge_climbs_to_the_group_that_has_a_neighbour_on_that_side()
     {

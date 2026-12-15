@@ -109,7 +109,7 @@ public sealed class LayoutTree
             cumulative += group.Shares[i];
             // Edges come from the running total, so rounding never accumulates and the
             // last child always ends exactly on the group's far edge.
-            int edge = i == n - 1 ? usable : (int)(usable * cumulative / total);
+            int edge = i == n - 1 ? usable : PixelEdge(usable, cumulative / total);
             int from = start + previousEdge + _gap * i;
             int to = start + edge + _gap * i;
             Place(group.Items[i], horizontal
@@ -118,6 +118,16 @@ public sealed class LayoutTree
             previousEdge = edge;
         }
     }
+
+    /// <summary>Whole pixels before a border; the tiny extra keeps 480 from coming out as 479.999….</summary>
+    private static int PixelEdge(int usable, double fraction) => (int)(usable * fraction + 1e-6);
+
+    private static int Length(Node node, Orientation axis) =>
+        axis == Orientation.Horizontal ? node.Rect.Width : node.Rect.Height;
+
+    /// <summary>Pixels a group has for its children along its own axis.</summary>
+    private int Usable(GroupNode group) =>
+        Math.Max(0, Length(group, group.Orientation) - _gap * (group.Items.Count - 1));
 
     // ───────────────────────── Add / remove ─────────────────────────
 
@@ -560,13 +570,12 @@ public sealed class LayoutTree
         if (pixels == 0 || FindBorder(window, edge) is not { } border) return false;
 
         var (group, index) = border;
-        int length = group.Orientation == Orientation.Horizontal ? group.Rect.Width : group.Rect.Height;
-        int usable = length - _gap * (group.Items.Count - 1);
+        int usable = Usable(group);
         if (usable <= 0) return false;
 
         double before = group.Shares.Take(index + 1).Sum() / group.Shares.Sum();
         // Aim for the middle of the wanted pixel, so rounding in Place lands exactly on it.
-        double after = ((int)(usable * before) + pixels + 0.5) / usable;
+        double after = (PixelEdge(usable, before) + pixels + 0.5) / usable;
         return MoveBorder(group, index, after - before);
     }
 
@@ -595,6 +604,8 @@ public sealed class LayoutTree
     /// <summary>
     /// Move the border after child <paramref name="index"/> of a group by a fraction of the
     /// group's size (positive = towards the end). Used by keyboard and mouse resizing.
+    /// Only the windows that touch the border change size: the others in the groups on
+    /// either side of it stay exactly where they are.
     /// </summary>
     public bool MoveBorder(GroupNode group, int index, double fraction)
     {
@@ -607,13 +618,58 @@ public sealed class LayoutTree
         // (many children in one group) can still grow, it just cannot shrink further.
         double roomAfter = Math.Max(0, group.Shares[index + 1] - min);
         double roomBefore = Math.Max(0, group.Shares[index] - min);
+
+        var (before, after) = (group.Items[index], group.Items[index + 1]);
+        int usable = Usable(group);
+        if (usable > 0)
+        {
+            double sharePerPixel = total / usable;
+            roomBefore = Math.Min(roomBefore, Slack(before, group.Orientation, atEnd: true) * sharePerPixel);
+            roomAfter = Math.Min(roomAfter, Slack(after, group.Orientation, atEnd: false) * sharePerPixel);
+        }
         delta = Math.Clamp(delta, -roomBefore, roomAfter);
         if (Math.Abs(delta) < total * 1e-4) return false;
+
+        double border = group.Shares.Take(index + 1).Sum();
+        int pixels = PixelEdge(usable, (border + delta) / total) - PixelEdge(usable, border / total);
+        Absorb(before, group.Orientation, atEnd: true, pixels);
+        Absorb(after, group.Orientation, atEnd: false, -pixels);
 
         group.Shares[index] += delta;
         group.Shares[index + 1] -= delta;
         Recalculate();
         return true;
+    }
+
+    /// <summary>
+    /// A node is about to become longer (or shorter) at one end: let the child at that end
+    /// take all of the change, so the rest of the node keeps its size in pixels.
+    /// </summary>
+    private void Absorb(Node node, Orientation axis, bool atEnd, int pixels)
+    {
+        if (node is not GroupNode group) return;
+        if (group.Orientation != axis)
+        {
+            foreach (var child in group.Items) Absorb(child, axis, atEnd, pixels);
+            return;
+        }
+
+        int usable = Usable(group);
+        if (usable <= 0) return;
+        int end = atEnd ? group.Items.Count - 1 : 0;
+        group.Shares[end] += pixels * group.Shares.Sum() / usable;
+        Absorb(group.Items[end], axis, atEnd, pixels);
+    }
+
+    /// <summary>How many pixels a node can lose at one end before the child there gets too small.</summary>
+    private double Slack(Node node, Orientation axis, bool atEnd)
+    {
+        if (node is not GroupNode group) return double.MaxValue;
+        if (group.Orientation != axis) return group.Items.Min(child => Slack(child, axis, atEnd));
+
+        int end = atEnd ? group.Items.Count - 1 : 0;
+        double own = (group.Shares[end] / group.Shares.Sum() - MinShare) * Usable(group);
+        return Math.Max(0, Math.Min(own, Slack(group.Items[end], axis, atEnd)));
     }
 
     // ───────────────────────── Drag and drop ─────────────────────────
