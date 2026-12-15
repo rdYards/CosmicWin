@@ -18,13 +18,43 @@ public static class DiagnosticsExporter
 
     // Log lines written by versions that still put window captions after the handle:
     //   "[1234567] Some Title WS=0 Mon=1"
-    private static readonly Regex LegacyTitle = new(@"\[(?<hwnd>\d+)\] .*? (?=WS=-?\d+ Mon=\d+)", RegexOptions.Compiled);
+    // Current lines read "[1234567] process class=Name WS=0 Mon=1" and are left as they are.
+    private static readonly Regex LegacyTitle = new(@"\[(?<hwnd>\d+)\] (?!\S+ class=).*? (?=WS=-?\d+ Mon=\d+)", RegexOptions.Compiled);
 
     /// <summary>
     /// Remove personal details from text: the profile path becomes %USERPROFILE%, and
     /// window captions in old-style log lines become a placeholder.
     /// </summary>
-    public static string Scrub(string text, string? userProfile)
+    /// <param name="privateWords">
+    /// Whole words to replace wherever they stand, with their placeholder: the account name,
+    /// the PC name, the domain. Words shorter than three letters are ignored.
+    /// </param>
+    public static string Scrub(string text, string? userProfile, IReadOnlyDictionary<string, string>? privateWords = null)
+    {
+        text = ScrubPaths(text, userProfile);
+        if (privateWords != null)
+        {
+            foreach (var (word, placeholder) in privateWords.OrderByDescending(w => w.Key.Length))
+            {
+                if (string.IsNullOrWhiteSpace(word) || word.Length < 3) continue;
+                text = Regex.Replace(text, $@"(?<![\w]){Regex.Escape(word)}(?![\w])", placeholder.Replace("$", "$$"),
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            }
+        }
+        return text;
+    }
+
+    /// <summary>The words that identify the person and the PC, with what replaces them.</summary>
+    public static Dictionary<string, string> PrivateWords(string? userName, string? machineName, string? domainName)
+    {
+        var words = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(userName)) words[userName] = "<user>";
+        if (!string.IsNullOrWhiteSpace(machineName)) words[machineName] = "<pc>";
+        if (!string.IsNullOrWhiteSpace(domainName) && !words.ContainsKey(domainName)) words[domainName] = "<domain>";
+        return words;
+    }
+
+    private static string ScrubPaths(string text, string? userProfile)
     {
         if (!string.IsNullOrEmpty(userProfile))
         {
@@ -52,8 +82,12 @@ public static class DiagnosticsExporter
     /// <param name="configPath">The config file in use.</param>
     /// <param name="systemInfo">Free-form description of version, Windows and monitors.</param>
     /// <param name="userProfile">Profile path to scrub from all text.</param>
+    /// <param name="extraFiles">More text files for the zip, by name (for example windows-events.txt).</param>
+    /// <param name="privateWords">See <see cref="Scrub"/>.</param>
     public static string Export(string destinationFolder, string logPath, string configPath,
-        string systemInfo, string? userProfile, DateTime now)
+        string systemInfo, string? userProfile, DateTime now,
+        IReadOnlyDictionary<string, string>? extraFiles = null,
+        IReadOnlyDictionary<string, string>? privateWords = null)
     {
         Directory.CreateDirectory(destinationFolder);
         string zipPath = Path.Combine(destinationFolder, $"CosmicWin-diagnostics-{now:yyyyMMdd-HHmmss}.zip");
@@ -62,22 +96,28 @@ public static class DiagnosticsExporter
 
         Add(zip, "README.txt",
             "CosmicWin diagnostics\r\n\r\n" +
-            "system.txt      version, Windows and monitor layout\r\n" +
+            "system.txt      version, Windows, monitors, open windows (program names only), settings\r\n" +
+            "windows-events.txt  what Windows recorded if CosmicWin itself crashed (when included)\r\n" +
             "cosmicwin.toml  the config file in use\r\n" +
             "cosmicwin.log   the most recent log lines (and cosmicwin.log.1, the file before it)\r\n\r\n" +
-            "Your user-profile path has been replaced by %USERPROFILE%. Logs name programs by\r\n" +
-            "process name and do not contain window titles. The config file is included as you\r\n" +
+            "Your user-profile path has been replaced by %USERPROFILE%, and your account name and\r\n" +
+            "PC name by <user> and <pc>. Logs name programs by process name and do not contain\r\n" +
+            "window titles. The config file is included as you\r\n" +
             "wrote it: have a look before sharing if you put anything private in it.\r\n");
 
-        Add(zip, "system.txt", Scrub(systemInfo, userProfile));
-        AddFile(zip, "cosmicwin.toml", configPath, userProfile, int.MaxValue);
-        AddFile(zip, "cosmicwin.log", logPath, userProfile, MaxLogBytes);
-        AddFile(zip, "cosmicwin.log.1", Logger.PreviousLogPath(logPath), userProfile, MaxLogBytes);
+        Add(zip, "system.txt", Scrub(systemInfo, userProfile, privateWords));
+        AddFile(zip, "cosmicwin.toml", configPath, userProfile, privateWords, int.MaxValue);
+        AddFile(zip, "cosmicwin.log", logPath, userProfile, privateWords, MaxLogBytes);
+        AddFile(zip, "cosmicwin.log.1", Logger.PreviousLogPath(logPath), userProfile, privateWords, MaxLogBytes);
+        if (extraFiles != null)
+            foreach (var (name, content) in extraFiles)
+                Add(zip, name, Scrub(content, userProfile, privateWords));
 
         return zipPath;
     }
 
-    private static void AddFile(ZipArchive zip, string name, string path, string? userProfile, int maxBytes)
+    private static void AddFile(ZipArchive zip, string name, string path, string? userProfile,
+        IReadOnlyDictionary<string, string>? privateWords, int maxBytes)
     {
         if (!File.Exists(path)) return;
         string text;
@@ -92,7 +132,7 @@ public static class DiagnosticsExporter
         {
             text = $"(could not read {name}: {ex.Message})";
         }
-        Add(zip, name, Scrub(Tail(text, maxBytes), userProfile));
+        Add(zip, name, Scrub(Tail(text, maxBytes), userProfile, privateWords));
     }
 
     private static void Add(ZipArchive zip, string name, string content)
