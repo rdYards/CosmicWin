@@ -100,6 +100,67 @@ public class SlimConfigTests
     }
 }
 
+public class DiagnosticsExporterTests
+{
+    [Fact]
+    public void Scrub_replaces_the_profile_path_and_old_style_window_titles()
+    {
+        const string profile = @"C:\Users\jane.doe";
+        string log =
+            "[2026-12-14 10:00:00.000] [INFO] Config loaded from: C:\\Users\\jane.doe\\AppData\\Roaming\\CosmicWin\\cosmicwin.toml\n" +
+            "[2026-12-14 10:00:01.000] [DEBUG] New window managed: [657890] Payroll 2026 - Excel WS=0 Mon=1\n" +
+            "[2026-12-14 10:00:02.000] [DEBUG] New window managed: [123] excel WS=-1 Mon=0\n";
+
+        string scrubbed = DiagnosticsExporter.Scrub(log, profile);
+
+        Assert.DoesNotContain("jane.doe", scrubbed);
+        Assert.DoesNotContain("Payroll", scrubbed);
+        Assert.Contains(@"%USERPROFILE%\AppData\Roaming\CosmicWin\cosmicwin.toml", scrubbed);
+        Assert.Contains("[657890] <title removed> WS=0 Mon=1", scrubbed);
+    }
+
+    [Fact]
+    public void Tail_keeps_the_end_and_starts_on_a_whole_line()
+    {
+        string text = string.Join("\n", Enumerable.Range(1, 100).Select(i => $"line {i:000}"));
+        string tail = DiagnosticsExporter.Tail(text, 40);
+        Assert.EndsWith("line 100", tail);
+        Assert.StartsWith("[... earlier lines left out ...]\nline ", tail);
+        Assert.Equal(text, DiagnosticsExporter.Tail(text, text.Length));
+    }
+
+    [Fact]
+    public void Export_writes_a_zip_with_scrubbed_log_config_and_system_info()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"cosmicwin-diag-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string log = Path.Combine(dir, "cosmicwin.log");
+            string config = Path.Combine(dir, "cosmicwin.toml");
+            File.WriteAllText(log, $"started in {dir}\\app\n");
+            File.WriteAllText(config, "[layout]\ngaps_inner = 8\n");
+
+            string zip = DiagnosticsExporter.Export(Path.Combine(dir, "out"), log, config,
+                $"CosmicWin 2.0.0, folder {dir}", userProfile: dir, new DateTime(2026, 12, 14, 9, 30, 0));
+
+            Assert.Equal("CosmicWin-diagnostics-20261214-093000.zip", Path.GetFileName(zip));
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+            string Read(string name)
+            {
+                using var reader = new StreamReader(archive.GetEntry(name)!.Open());
+                return reader.ReadToEnd();
+            }
+            Assert.Equal(new[] { "README.txt", "cosmicwin.log", "cosmicwin.toml", "system.txt" },
+                archive.Entries.Select(e => e.Name).OrderBy(n => n, StringComparer.Ordinal));
+            Assert.Contains("started in %USERPROFILE%", Read("cosmicwin.log"));
+            Assert.Contains("gaps_inner = 8", Read("cosmicwin.toml"));
+            Assert.Equal("CosmicWin 2.0.0, folder %USERPROFILE%", Read("system.txt"));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+}
+
 public class ConfigEditorTests
 {
     private const string Sample =
