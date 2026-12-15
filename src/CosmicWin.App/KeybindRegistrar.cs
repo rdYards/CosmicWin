@@ -64,7 +64,14 @@ public static class KeybindRegistrar
         hook.RegisterKeybind(kb.ToggleTiling, d.ToggleTiling);
         hook.RegisterKeybind(kb.ToggleOrientation, d.ToggleOrientation);
         hook.RegisterKeybind(kb.ToggleStack, d.ToggleStack);
-        hook.RegisterKeybind(kb.SwapWindow, d.SwapWithMarked);
+        // Swap (COSMIC): hold the keys, pick the other window with the arrows, let go.
+        hook.RegisterHoldMode(kb.SwapWindow, "Swap", new Dictionary<int, Action>
+        {
+            [NativeMethods.VK_LEFT] = d.FocusLeft,
+            [NativeMethods.VK_RIGHT] = d.FocusRight,
+            [NativeMethods.VK_UP] = d.FocusUp,
+            [NativeMethods.VK_DOWN] = d.FocusDown,
+        }, onStart: d.BeginSwap, onEnd: d.EndSwap);
 
         // Workspaces
         hook.RegisterKeybind(kb.Workspace1, () => d.SwitchToWorkspace(0));

@@ -245,48 +245,76 @@ public sealed class WindowDispatcher
     }
 
     /// <summary>
-    /// Two-step swap (COSMIC Super+X): the first press marks the focused window, the second
-    /// press on another tiled window of the same workspace makes the two trade places.
-    /// Pressing it again on the marked window cancels.
+    /// Swap (hold COSMIC Super+X): marks the focused window. The arrows then move the focus
+    /// to the window it should trade places with, and <see cref="EndSwap"/> does the rest.
+    /// </summary>
+    public void BeginSwap()
+    {
+        ClearSwapMark();
+        var hwnd = NativeMethods.GetForegroundWindow();
+        if (hwnd != IntPtr.Zero && IsTiled(hwnd)) SetSwapMark(hwnd);
+    }
+
+    /// <summary>The swap keys were released: trade places with the window that has the focus now.</summary>
+    public void EndSwap()
+    {
+        var marked = _swapMark;
+        ClearSwapMark();
+        if (marked != IntPtr.Zero) Swap(marked, NativeMethods.GetForegroundWindow());
+    }
+
+    /// <summary>
+    /// The same in two steps, for the command line where no key can be held: the first call
+    /// marks the focused window, the next one swaps it with the window focused then.
     /// </summary>
     public void SwapWithMarked()
     {
+        if (_swapMark != IntPtr.Zero && IsTiled(_swapMark)) EndSwap();
+        else BeginSwap();
+    }
+
+    private bool IsTiled(IntPtr hwnd) =>
+        _workspaceManager.FindWorkspaceForWindow(hwnd) is { } ws && ws.Layout.Contains(hwnd);
+
+    /// <summary>Exchange two tiled windows, on the same monitor or not. The first keeps the focus.</summary>
+    private void Swap(IntPtr window, IntPtr other)
+    {
         try
         {
-            var hwnd = NativeMethods.GetForegroundWindow();
-            var ws = hwnd == IntPtr.Zero ? null : _workspaceManager.FindWorkspaceForWindow(hwnd);
-            if (ws == null || !ws.Layout.Contains(hwnd))
-            {
-                ClearSwapMark();
-                return;
-            }
+            if (window == other || !IsTiled(window) || !IsTiled(other)) return;
+            var ws = _workspaceManager.FindWorkspaceForWindow(window)!;
+            var otherWs = _workspaceManager.FindWorkspaceForWindow(other)!;
 
-            if (_swapMark == IntPtr.Zero || !ws.Layout.Contains(_swapMark))
+            if (ws == otherWs)
             {
-                // Nothing marked yet (or the mark is on another workspace): mark this one.
-                _swapMark = hwnd;
-                SwapMarkChanged?.Invoke(hwnd);
-                return;
+                if (!_tilingEngine.SwapWindows(ws, window, other)) return;
             }
-
-            var marked = _swapMark;
-            ClearSwapMark();
-            if (marked == hwnd) return;
-
-            if (_tilingEngine.SwapWindows(ws, marked, hwnd))
+            else
             {
-                _tilingEngine.TileWorkspace(ws, animate: true);
-                NativeMethods.ForceForegroundWindow(hwnd);
-                Logger.Instance.Debug($"Swapped {marked} with {hwnd}");
+                if (ws.DesktopId != otherWs.DesktopId || ws.MonitorIndex == otherWs.MonitorIndex) return;
+                _workspaceManager.MoveWindowToMonitor(window, otherWs.MonitorIndex, fireRetile: false);
+                _workspaceManager.MoveWindowToMonitor(other, ws.MonitorIndex, fireRetile: false);
+                ws.Layout.Replace(window, other);
+                otherWs.Layout.Replace(other, window);
+                _tilingEngine.TileWorkspace(otherWs, animate: true);
             }
+            _tilingEngine.TileWorkspace(ws, animate: true);
+            NativeMethods.ForceForegroundWindow(window);
+            Logger.Instance.Debug($"Swapped {window} with {other}");
         }
         catch (Exception ex)
         {
-            Logger.Instance.Error("Error in SwapWithMarked", ex);
+            Logger.Instance.Error("Error swapping windows", ex);
         }
     }
 
-    /// <summary>Forget the swap mark if it is on this window (called when a window closes).</summary>
+    private void SetSwapMark(IntPtr hwnd)
+    {
+        _swapMark = hwnd;
+        SwapMarkChanged?.Invoke(hwnd);
+    }
+
+    /// <summary>The window was closed: it can no longer be swapped.</summary>
     public void ForgetSwapMark(IntPtr hwnd)
     {
         if (_swapMark == hwnd) ClearSwapMark();

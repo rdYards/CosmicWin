@@ -481,8 +481,8 @@ public partial class App : Application
     /// <summary>Show the swap mark (Super+X) as a tint over the marked window.</summary>
     private void OnSwapMarkChanged(IntPtr hwnd)
     {
-        if (hwnd != IntPtr.Zero && NativeMethods.GetWindowRect(hwnd, out var rect))
-            _dropPreview.Show(rect);
+        if (hwnd != IntPtr.Zero)
+            _dropPreview.Show(NativeMethods.GetExtendedFrameBounds(hwnd), PreviewKind.Swap);
         else
             _dropPreview.Hide();
     }

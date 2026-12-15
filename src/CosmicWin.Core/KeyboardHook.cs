@@ -433,6 +433,7 @@ public sealed class KeyboardHook : IDisposable
                             if (!_lastRepeatTick.TryGetValue(throttleKey, out long last) || (now - last) >= RepeatIntervalMs)
                             {
                                 _lastRepeatTick[throttleKey] = now;
+                                NativeMethods.AllowSetForegroundWindow(NativeMethods.ASFW_ANY); // as below
                                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(modeAction);
                             }
                             return (IntPtr)1;

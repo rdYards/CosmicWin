@@ -55,7 +55,7 @@ move_to_special_workspace = "SUPER+ALT+S"   # Move focused window to scratchpad
 toggle_tiling      = "SUPER+Y"         # Auto-tiling on/off for the current workspace
 toggle_orientation = "SUPER+O"         # Flip the focused group: side by side <-> top to bottom
 toggle_stack       = "SUPER+S"         # Make the focused tile a stack (tabs) / dissolve it
-swap_window        = "SUPER+X"         # Mark a window; press again on another to swap the two
+swap_window        = "SUPER+X"         # Hold, pick another window with the arrows, release to swap
 # Resizing is a hold: keep the keys down and press an arrow (hold the arrow to keep going).
 # While bound, Win+R (Run) and Win+Shift+R do not reach Windows; Run is still in the
 # right-click menu of the Start button. "SUPER+Z" / "SUPER+SHIFT+Z" keeps Win+R for Run.
