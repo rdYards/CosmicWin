@@ -119,7 +119,8 @@ public class InvariantTests
                     {
                         Assert.True(area.Contains(h.Preview));
                         what += $" -> Drop on {h.Window} {h.Zone}";
-                        tree.Drop(dragged, h.Window, h.Zone);
+                        Assert.True(tree.Drop(dragged, h.Window, h.Zone, h.Levels));
+                        Assert.Equal(h.Preview, tree.FindTile(dragged)!.Rect); // the preview told the truth
                     }
                 }
                 else

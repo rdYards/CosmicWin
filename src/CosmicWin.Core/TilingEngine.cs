@@ -327,6 +327,17 @@ public sealed class TilingEngine
         return workspace.Layout.Move(hwnd, direction);
     }
 
+    /// <summary>
+    /// Place a window that just moved here from a neighbouring monitor, travelling in
+    /// <paramref name="direction"/>: it lands on the side it comes from.
+    /// </summary>
+    public void EnterWorkspace(Workspace workspace, IntPtr hwnd, Direction direction)
+    {
+        if (!workspace.TilingEnabled) return;
+        Measure(workspace);
+        workspace.Layout.InsertFromOutside(hwnd, direction);
+    }
+
     public bool ToggleOrientation(Workspace workspace, IntPtr hwnd)
     {
         Measure(workspace);
@@ -388,8 +399,21 @@ public sealed class TilingEngine
         return workspace.Layout.HitTest(x, y, dragged);
     }
 
+    /// <summary>
+    /// The area to highlight while a window is dragged over this workspace: where it would
+    /// land, its own tile when it would go back there, or the whole screen when that is
+    /// still empty. Null when letting go here gives no particular place.
+    /// </summary>
+    public (Rect Area, bool Stacks)? PreviewDrop(Workspace workspace, int x, int y, IntPtr dragged)
+    {
+        if (!workspace.TilingEnabled) return null;
+        if (HitTest(workspace, x, y, dragged) is { } hit) return (hit.Preview, hit.Zone == DropZone.Center);
+        if (workspace.Layout.FindTile(dragged) is { } own) return (own.Rect, false);
+        return workspace.Layout.IsEmpty ? (TilingArea(workspace), false) : null;
+    }
+
     public bool Drop(Workspace workspace, IntPtr dragged, DropTarget target)
-        => workspace.Layout.Drop(dragged, target.Window, target.Zone);
+        => workspace.Layout.Drop(dragged, target.Window, target.Zone, target.Levels);
 
     /// <summary>Record which window of a stack is in front (called on focus changes).</summary>
     public void NoteFocus(Workspace workspace, IntPtr hwnd)

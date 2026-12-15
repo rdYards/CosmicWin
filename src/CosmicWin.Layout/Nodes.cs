@@ -68,12 +68,6 @@ public sealed class GroupNode : Node
     internal List<Node> Items = new();
     internal List<double> Shares = new();
 
-    /// <summary>
-    /// For the border after each child but the last, when it was made: a higher number is a
-    /// later split. Decides who inherits the space of a child that leaves.
-    /// </summary>
-    internal List<int> Bonds = new();
-
     internal GroupNode(Orientation orientation) => Orientation = orientation;
 
     public Orientation Orientation { get; internal set; }
@@ -85,5 +79,8 @@ public sealed class GroupNode : Node
 
 public enum DropZone { Left, Right, Top, Bottom, Center }
 
-/// <summary>Where a dragged window would land: on which window, which side, and the preview area.</summary>
-public readonly record struct DropTarget(nint Window, DropZone Zone, Rect Preview);
+/// <summary>
+/// Where a dragged window would land: on which window, which side, and the area it will get.
+/// With <see cref="Levels"/> above zero it lands beside the group that many levels above the window.
+/// </summary>
+public readonly record struct DropTarget(nint Window, DropZone Zone, Rect Preview, int Levels = 0);

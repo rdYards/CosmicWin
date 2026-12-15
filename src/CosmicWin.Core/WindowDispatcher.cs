@@ -408,7 +408,7 @@ public sealed class WindowDispatcher
             // avoiding the "window still mid-animation when focused" glitch.
             _tilingEngine.RebuildTree(sourceWs);
             _tilingEngine.TileWorkspace(sourceWs, animate: false);
-            _tilingEngine.RebuildTree(targetWs);
+            _tilingEngine.EnterWorkspace(targetWs, fgHwnd, ToDirection(dx, dy));
             _tilingEngine.TileWorkspace(targetWs, animate: false);
 
             NativeMethods.ForceForegroundWindow(fgHwnd);

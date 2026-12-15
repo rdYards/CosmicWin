@@ -1,26 +1,35 @@
 namespace CosmicWin.Layout;
 
 /// <summary>
-/// The tiling tree of one workspace, modelled on COSMIC's tiling: nested groups with any
-/// number of children, and tiles that can stack several windows. Pure data and geometry;
-/// nothing here touches the OS.
+/// The tiling tree of one workspace. It follows COSMIC's compositor (cosmic-comp,
+/// src/shell/layout/tiling; compared in docs/COSMIC-TILING.md): opening a window pairs it
+/// with the focused one in a group of their own, and moving a window works on those pairs.
+/// Groups made by moving can hold more than two children, and tiles can stack several
+/// windows. Pure data and geometry; nothing here touches the OS.
 ///
 /// Invariants kept after every operation (checked by the test suite):
-/// every group has at least two children, no group has the same orientation as its parent,
-/// no tile is empty, and every window appears exactly once.
+/// every group has at least two children, no tile is empty, and every window appears
+/// exactly once. A group may lie inside another of the same orientation: H[1 H[2 3]] looks
+/// like a row of three, but 2 and 3 belong together.
 /// </summary>
 public sealed class LayoutTree
 {
     /// <summary>Smallest share of a group one child can be resized down to.</summary>
     public const double MinShare = 0.05;
 
-    /// <summary>Fraction of a tile, from each edge, that counts as an edge drop zone.</summary>
-    public const double EdgeZone = 0.30;
+    /// <summary>How close to the edge of a group (in pixels) a drop lands beside the whole group.</summary>
+    public const int GroupEdgeZone = 32;
 
     private Rect _area;
     private int _gap;
     private int _stackHeader;
     private bool _hasArea;
+
+    /// <summary>Where windows that left through <see cref="Sync"/> (minimized, fullscreen) were.</summary>
+    private readonly Dictionary<nint, FormerPlace> _formerPlaces = new();
+    private const int MaxFormerPlaces = 64;
+
+    private sealed record FormerPlace(GroupNode Parent, Node? Sibling, Orientation Orientation, int Index, double[] Shares);
 
     public Node? Root { get; private set; }
 
@@ -139,14 +148,30 @@ public sealed class LayoutTree
 
         var r = target.Rect;
         Orientation orientation = r.Width > 0 && r.Height > 0
-            ? (r.Width >= r.Height ? Orientation.Horizontal : Orientation.Vertical)
+            ? (r.Width > r.Height ? Orientation.Horizontal : Orientation.Vertical)
             : (Depth(target) % 2 == 0 ? Orientation.Horizontal : Orientation.Vertical);
 
-        PlaceBeside(target, new TileNode(window), orientation, after: true, halve: true);
+        Wrap(target, new TileNode(window), orientation, after: true);
         Cleanup();
     }
 
-    /// <summary>Remove a window. The side it was split from takes the freed space; nothing else changes size.</summary>
+    /// <summary>
+    /// Add a window that moves in from a neighbouring monitor, travelling in
+    /// <paramref name="direction"/>: it takes half the screen, on the side it comes from.
+    /// </summary>
+    public void InsertFromOutside(nint window, Direction direction)
+    {
+        if (Contains(window)) return;
+        if (Root == null)
+        {
+            Insert(window);
+            return;
+        }
+        Wrap(Root, new TileNode(window), direction.Axis(), after: !direction.IsForward());
+        Cleanup();
+    }
+
+    /// <summary>Remove a window. The rest of its group takes the freed space; nothing else changes size.</summary>
     public bool Remove(nint window)
     {
         var tile = FindTile(window);
@@ -158,15 +183,74 @@ public sealed class LayoutTree
 
     /// <summary>
     /// Make the tree hold exactly <paramref name="tiled"/>: stale windows are removed, new
-    /// ones inserted next to <paramref name="focused"/>. Existing structure and sizes stay.
+    /// ones inserted next to <paramref name="focused"/>, and ones that were here before go back
+    /// to their old place if it still exists. Existing structure and sizes stay.
     /// </summary>
     public void Sync(IReadOnlyCollection<nint> tiled, nint focused = 0)
     {
         var wanted = tiled as ISet<nint> ?? tiled.ToHashSet();
         foreach (var w in Windows.ToList())
-            if (!wanted.Contains(w)) Remove(w);
+        {
+            if (wanted.Contains(w)) continue;
+            RememberPlace(w);
+            Remove(w);
+        }
         foreach (var w in tiled)
-            Insert(w, focused);
+            if (!ReturnToPlace(w)) Insert(w, focused);
+    }
+
+    private void RememberPlace(nint window)
+    {
+        var tile = FindTile(window);
+        _formerPlaces.Remove(window);
+        if (tile is not { Parent: { } parent, Items.Count: 1 }) return;
+        if (_formerPlaces.Count >= MaxFormerPlaces) _formerPlaces.Clear(); // closed windows never come back
+
+        int index = parent.Items.IndexOf(tile);
+        var sibling = parent.Items.Count == 2 ? parent.Items[1 - index] : null;
+        _formerPlaces[window] = new(parent, sibling, parent.Orientation, index, parent.Shares.ToArray());
+    }
+
+    private bool ReturnToPlace(nint window)
+    {
+        if (!_formerPlaces.Remove(window, out var place) || Root == null || Contains(window)) return false;
+
+        var tile = new TileNode(window);
+        if (IsInTree(place.Parent))
+        {
+            var group = place.Parent;
+            if (group.Orientation == place.Orientation && group.Items.Count + 1 == place.Shares.Length)
+            {
+                InsertAt(group, place.Index, tile, 1);
+                group.Shares = place.Shares.ToList();
+            }
+            else
+            {
+                InsertAt(group, Math.Min(place.Index, group.Items.Count), tile, AverageShare(group));
+            }
+        }
+        else if (place.Sibling != null && IsInTree(place.Sibling))
+        {
+            // The pair dissolved when the window left: make it again.
+            Wrap(place.Sibling, tile, place.Orientation, after: place.Index == 1);
+            tile.Parent!.Shares = place.Shares.ToList();
+        }
+        else
+        {
+            return false;
+        }
+        Cleanup();
+        return true;
+    }
+
+    private bool IsInTree(Node node)
+    {
+        while (node.Parent != null)
+        {
+            if (!node.Parent.Items.Contains(node)) return false;
+            node = node.Parent;
+        }
+        return node == Root;
     }
 
     public void Clear() => Root = null;
@@ -228,40 +312,33 @@ public sealed class LayoutTree
             if (group.Orientation == direction.Axis())
                 node = direction.IsForward() ? group.Items[0] : group.Items[^1];
             else
-                node = BestOverlap(group, from);
+                node = Facing(group, direction, from);
         }
         return (TileNode)node;
     }
 
-    /// <summary>Child of a group that overlaps <paramref name="from"/> most along the group's axis.</summary>
-    private static Node BestOverlap(GroupNode group, Rect from)
+    /// <summary>
+    /// Child of a group lying across the direction of travel whose near side is closest to
+    /// the middle of the side we leave from.
+    /// </summary>
+    private static Node Facing(GroupNode group, Direction direction, Rect from)
     {
-        bool horizontal = group.Orientation == Orientation.Horizontal;
-        Node best = group.Items[0];
-        int bestOverlap = int.MinValue;
-        foreach (var child in group.Items)
-        {
-            var r = child.Rect;
-            int overlap = horizontal
-                ? Math.Min(r.Right, from.Right) - Math.Max(r.Left, from.Left)
-                : Math.Min(r.Bottom, from.Bottom) - Math.Max(r.Top, from.Top);
-            if (overlap > bestOverlap)
-            {
-                bestOverlap = overlap;
-                best = child;
-            }
-        }
-        return best;
+        bool sideways = direction.Axis() == Orientation.Horizontal;
+        int middle = sideways ? from.Top + from.Height / 2 - 1 : from.Left + from.Width / 2 - 1;
+        return group.Items.MinBy(child => Math.Abs(middle - (sideways
+            ? child.Rect.Top + child.Rect.Height / 2
+            : child.Rect.Left + child.Rect.Width / 2)))!;
     }
 
     // ───────────────────────── Move ─────────────────────────
 
     /// <summary>
-    /// Move a window through the tree (COSMIC Super+Shift+arrows):
-    /// swap with a neighbouring tile, join a neighbouring stack or group, reorder inside a
-    /// stack or leave it, and at the edge of its group step out to the enclosing one.
-    /// Returns false when the window is already at the edge of the whole tree, so the
-    /// caller can hand it to the next monitor.
+    /// Move a window through the tree (COSMIC Super+Shift+arrows), one step at a time:
+    /// across its group's axis it leaves the group and settles beside it; along the axis it
+    /// trades places with the only other child, joins that child when it is a group or a
+    /// stack, or pairs up with the next of several children; at the end of its group it
+    /// steps out into the enclosing one. Returns false when the window is already at the
+    /// edge of the whole tree, so the caller can hand it to the next monitor.
     /// </summary>
     public bool Move(nint window, Direction direction)
     {
@@ -270,13 +347,12 @@ public sealed class LayoutTree
 
         var axis = direction.Axis();
         bool forward = direction.IsForward();
-        int step = forward ? 1 : -1;
 
         // Inside a stack: reorder tabs, or step out of the stack.
         if (tile.Items.Count > 1)
         {
             int index = tile.Items.IndexOf(window);
-            int swapWith = index + step;
+            int swapWith = index + (forward ? 1 : -1);
             if (axis == Orientation.Horizontal && swapWith >= 0 && swapWith < tile.Items.Count)
             {
                 (tile.Items[index], tile.Items[swapWith]) = (tile.Items[swapWith], tile.Items[index]);
@@ -285,68 +361,86 @@ public sealed class LayoutTree
             }
 
             TakeOut(tile, window);
-            PlaceBeside(tile, new TileNode(window), axis, after: forward, halve: true);
+            Wrap(tile, new TileNode(window), axis, after: forward);
             Cleanup();
             return true;
         }
 
-        var parent = tile.Parent;
-        if (parent == null) return false; // only tile in the tree
-
-        if (parent.Orientation == axis)
+        Node child = tile;
+        for (var group = tile.Parent; group != null; child = group, group = group.Parent)
         {
-            int i = parent.Items.IndexOf(tile);
-            int j = i + step;
-
-            if (j >= 0 && j < parent.Items.Count)
+            if (group.Orientation != axis)
             {
-                var neighbour = parent.Items[j];
-                if (neighbour is TileNode other)
-                {
-                    if (other.IsStack)
-                    {
-                        // Join the stack, entering on the side we came from.
-                        Detach(tile);
-                        int at = forward ? 0 : other.Items.Count;
-                        other.Items.Insert(at, window);
-                        other.ActiveIndex = at;
-                    }
-                    else
-                    {
-                        // Trade places; each slot keeps its size.
-                        (parent.Items[i], parent.Items[j]) = (parent.Items[j], parent.Items[i]);
-                    }
-                }
-                else
-                {
-                    // Join the neighbouring group, next to whichever of its children we face.
-                    var group = (GroupNode)neighbour;
-                    var facing = BestOverlap(group, tile.Rect);
-                    Detach(tile);
-                    InsertBeside(group, facing, tile, after: true, AverageShare(group));
-                }
-                Cleanup();
-                return true;
-            }
-
-            // At the edge of our group: step out beside the nearest enclosing branch that
-            // lies along the same axis.
-            for (Node branch = parent; branch.Parent != null; branch = branch.Parent)
-            {
-                var outer = branch.Parent;
-                if (outer.Orientation != axis) continue;
+                // This group runs across the direction of travel: settle beside all of it.
                 Detach(tile);
-                InsertBeside(outer, branch, tile, after: forward, AverageShare(outer));
+                Wrap(group, tile, axis, after: forward);
                 Cleanup();
                 return true;
             }
-            return false; // at the edge of the tree
-        }
 
-        // Our group runs across the direction of travel: leave it sideways.
-        Detach(tile);
-        PlaceBeside(parent, tile, axis, after: forward, halve: false);
-        Cleanup();
+            int index = group.Items.IndexOf(child);
+            if (child != tile)
+            {
+                // We stepped out of a group further in: settle here, beside that group.
+                Detach(tile);
+                InsertAt(group, forward ? index + 1 : index, tile, AverageShare(group));
+                Cleanup();
+                return true;
+            }
+
+            int nextIndex = forward ? index + 1 : index - 1;
+            if (nextIndex < 0 || nextIndex >= group.Items.Count) continue; // end of this group, look further out
+
+            MoveTowards(group, index, nextIndex, tile, direction);
+            Cleanup();
+            return true;
+        }
+        return false;
+    }
+
+    private void MoveTowards(GroupNode group, int index, int nextIndex, TileNode tile, Direction direction)
+    {
+        var axis = direction.Axis();
+        bool forward = direction.IsForward();
+        var next = group.Items[nextIndex];
+
+        if (group.Items.Count > 2)
+        {
+            // Several children: pair up with the next one, on the side we come from.
+            Detach(tile);
+            Wrap(next, tile, axis, after: !forward);
+        }
+        else if (next is TileNode { IsStack: true } stack && !tile.IsStack)
+        {
+            // Join the stack, entering on the side we come from.
+            Detach(tile);
+            stack.ActiveIndex = forward ? 0 : stack.Items.Count;
+            stack.Items.Insert(stack.ActiveIndex, tile.Active);
+        }
+        else if (next is GroupNode inner)
+        {
+            Detach(tile);
+            int count = inner.Items.Count;
+            if (inner.Orientation == axis)
+                InsertAt(inner, forward ? 0 : count, tile, AverageShare(inner));
+            else if (count % 2 == 0)
+                InsertAt(inner, count / 2, tile, AverageShare(inner)); // into the middle
+            else
+                Wrap(inner.Items[count / 2], tile, axis, after: !forward); // no middle: pair with the middle one
+        }
+        else
+        {
+            // Just the two of us: trade places, each keeping its size.
+            (group.Items[index], group.Items[nextIndex]) = (next, tile);
+            (group.Shares[index], group.Shares[nextIndex]) = (group.Shares[nextIndex], group.Shares[index]);
+        }
+    }
+
+    /// <summary>Put a window that is not in the tree in the exact place of one that is.</summary>
+    public bool Replace(nint window, nint replacement)
+    {
+        if (FindTile(window) is not { } tile || Contains(replacement)) return false;
+        tile.Items[tile.Items.IndexOf(window)] = replacement;
         return true;
     }
 
@@ -396,25 +490,15 @@ public sealed class LayoutTree
         tile.IsStack = false;
         if (tile.Items.Count > 1)
         {
+            // As if they were opened one after another, each beside the last.
             var rest = tile.Items.Skip(1).ToList();
             tile.Items.RemoveRange(1, rest.Count);
             tile.ActiveIndex = 0;
-
-            var r = tile.Rect;
-            var orientation = r.Width >= r.Height ? Orientation.Horizontal : Orientation.Vertical;
-            Node last = tile;
+            nint last = tile.Active;
             foreach (var w in rest)
             {
-                var next = new TileNode(w);
-                PlaceBeside(last, next, orientation, after: true, halve: false);
-                last = next;
-            }
-            // Give every former tab an equal part of the space the stack had.
-            if (tile.Parent is { } group && group.Orientation == orientation)
-            {
-                int first = group.Items.IndexOf(tile);
-                double each = group.Shares.Skip(first).Take(rest.Count + 1).Sum() / (rest.Count + 1);
-                for (int k = first; k <= first + rest.Count; k++) group.Shares[k] = each;
+                Insert(w, last);
+                last = w;
             }
         }
         Cleanup();
@@ -535,71 +619,142 @@ public sealed class LayoutTree
     // ───────────────────────── Drag and drop ─────────────────────────
 
     /// <summary>
-    /// Where would a window dragged to (x, y) land? Near an edge of a tile it splits that
-    /// tile on that side; in the middle it swaps with the tile, or joins it if it is a stack.
-    /// Returns null over empty space or over the dragged window's own lone tile.
+    /// Where would a window dragged to (x, y) land? Close to the edge of a group it lands
+    /// beside the whole group; otherwise the tile under the pointer decides: its middle
+    /// third stacks the two, anywhere else splits the tile on the nearest side. Returns null
+    /// outside the tree and over the dragged window's own tile.
     /// </summary>
     public DropTarget? HitTest(int x, int y, nint dragged)
     {
-        foreach (var tile in Tiles)
+        if (Root == null) return null;
+        var room = Root.Rect;
+        if (x < room.Left || x >= room.Right || y < room.Top || y >= room.Bottom) return null;
+
+        // Each group keeps a band along its edges; groups further in get what is left.
+        var node = Root;
+        int depth = 0;
+        while (node is GroupNode group)
         {
-            var r = tile.Rect;
-            if (x < r.Left || x >= r.Right || y < r.Top || y >= r.Bottom) continue;
-            if (r.Width <= 0 || r.Height <= 0) return null;
-            if (tile.Items.Count == 1 && tile.Items[0] == dragged) return null;
-
-            double fx = (x - r.Left) / (double)r.Width;
-            double fy = (y - r.Top) / (double)r.Height;
-            double nearest = Math.Min(Math.Min(fx, 1 - fx), Math.Min(fy, 1 - fy));
-
-            DropZone zone;
-            if (nearest > EdgeZone) zone = DropZone.Center;
-            else if (nearest == fx) zone = DropZone.Left;
-            else if (nearest == 1 - fx) zone = DropZone.Right;
-            else if (nearest == fy) zone = DropZone.Top;
-            else zone = DropZone.Bottom;
-
-            int midX = r.Left + r.Width / 2;
-            int midY = r.Top + r.Height / 2;
-            Rect preview = zone switch
+            int band = Math.Max(0, Math.Min(GroupEdgeZone, Math.Min(room.Width, room.Height) / 6));
+            DropZone? edge = x < room.Left + band ? DropZone.Left
+                : y < room.Top + band ? DropZone.Top
+                : x >= room.Right - band ? DropZone.Right
+                : y >= room.Bottom - band ? DropZone.Bottom
+                : null;
+            if (edge is { } side)
             {
-                DropZone.Left => r with { Right = midX },
-                DropZone.Right => r with { Left = midX },
-                DropZone.Top => r with { Bottom = midY },
-                DropZone.Bottom => r with { Top = midY },
-                _ => r,
-            };
-            return new DropTarget(tile.Active, zone, preview);
+                var tile = TilesUnder(group).FirstOrDefault(t => t.Active != dragged);
+                return tile == null ? null : Predict(dragged, tile.Active, side, Depth(tile) - depth);
+            }
+
+            room = room.Inset(band);
+            node = group.Items.MinBy(c => Distance(c.Rect, x, y))!; // nearest: the pointer may be in a gap
+            var r = node.Rect;
+            room = new Rect(Math.Max(room.Left, r.Left), Math.Max(room.Top, r.Top),
+                Math.Min(room.Right, r.Right), Math.Min(room.Bottom, r.Bottom));
+            depth++;
         }
-        return null;
+
+        var target = (TileNode)node;
+        if (room.Width <= 0 || room.Height <= 0) return null;
+        if (target.Items.Count == 1 && target.Active == dragged) return null;
+
+        double fx = Math.Clamp((x - room.Left) / (double)room.Width, 0, 1);
+        double fy = Math.Clamp((y - room.Top) / (double)room.Height, 0, 1);
+        DropZone zone;
+        if (fx is >= 1 / 3.0 and < 2 / 3.0 && fy is >= 1 / 3.0 and < 2 / 3.0)
+            zone = DropZone.Center;
+        else if (Math.Min(fx, 1 - fx) < Math.Min(fy, 1 - fy))
+            zone = fx < 0.5 ? DropZone.Left : DropZone.Right;
+        else
+            zone = fy < 0.5 ? DropZone.Top : DropZone.Bottom;
+
+        // A tab dragged over its own stack: the stack it is already in is no target.
+        nint anchor = target.Active != dragged ? target.Active : target.Items.First(w => w != dragged);
+        if (zone == DropZone.Center && target.Items.Contains(dragged)) return null;
+        return Predict(dragged, anchor, zone, 0);
     }
 
-    /// <summary>Carry out a drop found by <see cref="HitTest"/>.</summary>
-    public bool Drop(nint dragged, nint target, DropZone zone)
+    private static int Distance(Rect r, int x, int y) =>
+        Math.Max(0, Math.Max(r.Left - x, x - (r.Right - 1))) + Math.Max(0, Math.Max(r.Top - y, y - (r.Bottom - 1)));
+
+    /// <summary>Try the drop on a copy of the tree, so the preview shows exactly what will happen.</summary>
+    private DropTarget? Predict(nint dragged, nint target, DropZone zone, int levels)
+    {
+        var copy = new LayoutTree { Root = Copy(Root!) };
+        copy.Calculate(_area, _gap, _stackHeader);
+        return copy.Drop(dragged, target, zone, levels)
+            ? new DropTarget(target, zone, copy.FindTile(dragged)!.Rect, levels)
+            : null;
+    }
+
+    private static Node Copy(Node node)
+    {
+        if (node is TileNode tile)
+        {
+            var t = new TileNode(0) { IsStack = tile.IsStack, ActiveIndex = tile.ActiveIndex };
+            t.Items.Clear();
+            t.Items.AddRange(tile.Items);
+            return t;
+        }
+        var group = (GroupNode)node;
+        var g = new GroupNode(group.Orientation) { Shares = group.Shares.ToList() };
+        foreach (var child in group.Items)
+        {
+            var c = Copy(child);
+            c.Parent = g;
+            g.Items.Add(c);
+        }
+        return g;
+    }
+
+    /// <summary>
+    /// Carry out a drop found by <see cref="HitTest"/>. With <paramref name="levels"/> above
+    /// zero the window lands beside the group that many levels above the target tile. A
+    /// window that is not in the tree yet (dragged here from another monitor) is added.
+    /// </summary>
+    public bool Drop(nint dragged, nint target, DropZone zone, int levels = 0)
     {
         var source = FindTile(dragged);
         var destination = FindTile(target);
-        if (source == null || destination == null || dragged == target) return false;
+        if (destination == null || dragged == target) return false;
+
+        Node anchor = destination;
+        for (int i = 0; i < levels; i++)
+        {
+            if (anchor.Parent == null) return false;
+            anchor = anchor.Parent;
+        }
+
+        if (zone == DropZone.Center && (levels > 0 || source == destination)) return false;
+
+        TileNode tile;
+        if (source is { Items.Count: 1 })
+        {
+            Detach(source);
+            tile = source;
+        }
+        else
+        {
+            if (source != null) TakeOut(source, dragged);
+            tile = new TileNode(dragged);
+        }
 
         if (zone == DropZone.Center)
         {
-            if (!destination.IsStack) return Swap(dragged, target);
-            if (source == destination) return false;
-
-            TakeOut(source, dragged);
-            destination.Items.Insert(destination.ActiveIndex + 1, dragged);
+            destination.IsStack = true;
             destination.ActiveIndex++;
+            destination.Items.Insert(destination.ActiveIndex, dragged);
             Cleanup();
             return true;
         }
 
-        if (source == destination && source.Items.Count == 1) return false;
-
         var axis = zone is DropZone.Left or DropZone.Right ? Orientation.Horizontal : Orientation.Vertical;
         bool after = zone is DropZone.Right or DropZone.Bottom;
-
-        TakeOut(source, dragged);
-        PlaceBeside(destination, new TileNode(dragged), axis, after, halve: true);
+        if (anchor is GroupNode group && group.Orientation == axis)
+            InsertAt(group, after ? group.Items.Count : 0, tile, AverageShare(group));
+        else
+            Wrap(anchor, tile, axis, after);
         Cleanup();
         return true;
     }
@@ -631,17 +786,6 @@ public sealed class LayoutTree
     private static double AverageShare(GroupNode group) =>
         group.Shares.Count == 0 ? 1 : group.Shares.Sum() / group.Shares.Count;
 
-    /// <summary>
-    /// What one gap is worth in a group's shares. Adding or removing a child changes the
-    /// number of gaps; charging that to the tile involved keeps all others where they are.
-    /// </summary>
-    private double GapShare(GroupNode group)
-    {
-        int length = group.Orientation == Orientation.Horizontal ? group.Rect.Width : group.Rect.Height;
-        int usable = length - _gap * (group.Items.Count - 1);
-        return usable > 0 ? _gap * group.Shares.Sum() / usable : 0;
-    }
-
     /// <summary>Remove one window from a tile, keeping the tile's active tab sensible.</summary>
     private static void TakeOut(TileNode tile, nint window)
     {
@@ -660,106 +804,43 @@ public sealed class LayoutTree
             Root = null;
             return;
         }
-        RemoveChild(parent, parent.Items.IndexOf(node));
+        // The rest of the group shares the freed space in proportion: shares are relative.
+        int i = parent.Items.IndexOf(node);
+        parent.Items.RemoveAt(i);
+        parent.Shares.RemoveAt(i);
         node.Parent = null;
     }
 
-    /// <summary>
-    /// Take a child out of a group and give its space to the side it was split from: the
-    /// children across the younger of its two borders, in proportion. Every other child
-    /// keeps its size, as if the group were a tree of two-way splits.
-    /// </summary>
-    private void RemoveChild(GroupNode group, int index)
+    private static void InsertAt(GroupNode group, int index, Node node, double share)
     {
-        var bonds = group.Bonds;
-        double freed = group.Shares[index] + GapShare(group); // the gap beside it closes too
-
-        if (bonds.Count > 0)
-        {
-            bool backward = index == bonds.Count || (index > 0 && bonds[index - 1] > bonds[index]);
-            int border = backward ? index - 1 : index;
-
-            // Everything split off later on that side belongs to the same half.
-            int first = backward ? index - 1 : index + 1;
-            int last = first;
-            if (backward)
-                while (first > 0 && bonds[first - 1] > bonds[border]) first--;
-            else
-                while (last < bonds.Count && bonds[last] > bonds[border]) last++;
-
-            double kept = 0;
-            for (int k = first; k <= last; k++) kept += group.Shares[k];
-            for (int k = first; k <= last; k++) group.Shares[k] *= (kept + freed) / kept;
-
-            bonds.RemoveAt(border);
-        }
-
-        group.Items.RemoveAt(index);
-        group.Shares.RemoveAt(index);
-    }
-
-    /// <summary>Add a node to a group directly before or after one of its children.</summary>
-    private static void InsertBeside(GroupNode group, Node anchor, Node node, bool after, double share)
-    {
-        int i = group.Items.IndexOf(anchor);
-        int index = after ? i + 1 : i;
         group.Items.Insert(index, node);
         group.Shares.Insert(index, share);
-        // The new border lies between anchor and node, and is the youngest of the group.
-        group.Bonds.Insert(i, group.Bonds.DefaultIfEmpty(0).Max() + 1);
         node.Parent = group;
     }
 
     /// <summary>
-    /// Put <paramref name="node"/> next to <paramref name="anchor"/> along an axis. If the
-    /// anchor's group already runs along that axis the node becomes its sibling, otherwise
-    /// the two are wrapped in a new group taking the anchor's place. With
-    /// <paramref name="halve"/> the anchor gives up half of its own space, so nothing else
-    /// moves; without it the newcomer gets an average share of the group.
+    /// Pair a node with another: both go into a new group that takes the place and the size
+    /// of <paramref name="anchor"/>, half each. Nothing else moves.
     /// </summary>
-    private void PlaceBeside(Node anchor, Node node, Orientation axis, bool after, bool halve)
+    private void Wrap(Node anchor, Node node, Orientation axis, bool after)
     {
-        var parent = anchor.Parent;
-        if (parent != null && parent.Orientation == axis)
-        {
-            int i = parent.Items.IndexOf(anchor);
-            double share;
-            if (halve)
-            {
-                // The gap that now runs through the anchor comes out of its space alone.
-                double gap = GapShare(parent);
-                share = (parent.Shares[i] > 2 * gap ? parent.Shares[i] - gap : parent.Shares[i]) / 2;
-                parent.Shares[i] = share;
-            }
-            else
-            {
-                share = AverageShare(parent);
-            }
-            InsertBeside(parent, anchor, node, after, share);
-            return;
-        }
-
         var wrapper = new GroupNode(axis);
-        if (parent == null)
+        if (anchor.Parent is { } parent)
         {
-            Root = wrapper;
+            parent.Items[parent.Items.IndexOf(anchor)] = wrapper;
+            wrapper.Parent = parent;
         }
         else
         {
-            int i = parent.Items.IndexOf(anchor);
-            parent.Items[i] = wrapper;
-            wrapper.Parent = parent;
+            Root = wrapper;
         }
-        wrapper.Items.Add(anchor);
-        wrapper.Shares.Add(1);
-        anchor.Parent = wrapper;
-        InsertBeside(wrapper, anchor, node, after, 1);
+        InsertAt(wrapper, 0, anchor, 1);
+        InsertAt(wrapper, after ? 1 : 0, node, 1);
     }
 
     /// <summary>
-    /// Restore the invariants after surgery: drop empty tiles and groups, replace
-    /// single-child groups by their child, and merge a group into a parent of the same
-    /// orientation (scaling shares so nothing changes size). Then refresh rectangles.
+    /// Restore the invariants after surgery: drop empty tiles and groups and replace
+    /// single-child groups by their child. Then refresh rectangles.
     /// </summary>
     private void Cleanup()
     {
@@ -768,7 +849,7 @@ public sealed class LayoutTree
         Recalculate();
     }
 
-    private Node? Tidy(Node node)
+    private static Node? Tidy(Node node)
     {
         if (node is TileNode tile)
         {
@@ -778,43 +859,24 @@ public sealed class LayoutTree
         }
 
         var group = (GroupNode)node;
-        for (int i = 0; i < group.Items.Count;)
+        for (int i = group.Items.Count - 1; i >= 0; i--)
         {
-            var child = Tidy(group.Items[i]);
-            if (child == null)
+            if (Tidy(group.Items[i]) is { } child)
             {
-                RemoveChild(group, i);
-                continue;
-            }
-
-            if (child is GroupNode inner && inner.Orientation == group.Orientation)
-            {
-                // Its gaps move out with it, so they come off the space its children divide.
-                double gaps = GapShare(group) * (inner.Items.Count - 1);
-                double room = group.Shares[i] > 2 * gaps ? group.Shares[i] - gaps : group.Shares[i];
-                double scale = room / inner.Shares.Sum();
-                // The inner group was one child of this one, so its borders count as younger.
-                int age = group.Bonds.DefaultIfEmpty(0).Max();
-                int count = inner.Items.Count;
-
-                group.Items.RemoveAt(i);
-                group.Items.InsertRange(i, inner.Items);
-                group.Shares.RemoveAt(i);
-                group.Shares.InsertRange(i, inner.Shares.Select(s => s * scale));
-                group.Bonds.InsertRange(i, inner.Bonds.Select(b => b + age));
-                i += count;
+                group.Items[i] = child;
+                child.Parent = group;
             }
             else
             {
-                group.Items[i] = child;
-                i++;
+                group.Items.RemoveAt(i);
+                group.Shares.RemoveAt(i);
             }
         }
-
-        if (group.Items.Count == 0) return null;
-        if (group.Items.Count == 1) return group.Items[0];
-
-        foreach (var child in group.Items) child.Parent = group;
-        return group;
+        return group.Items.Count switch
+        {
+            0 => null,
+            1 => group.Items[0],
+            _ => group,
+        };
     }
 }
