@@ -9,6 +9,11 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Added
 
+- Resizing the way COSMIC does it: hold `Win+R` and press an arrow to grow the focused
+  window on that side, hold `Win+Shift+R` and press an arrow to shrink it. Holding the
+  arrow keeps going. The keys are `resize_outward` and `resize_inward` in the config file;
+  the tray menu's Settings offer `Win+Z` and `Win+J` for people who want to keep `Win+R`
+  for the Run dialog. `cosmicwinctl dispatch grow|shrink left|right|up|down` does the same.
 - Administrator policy: DWORD values under `Software\Policies\CosmicWin` (HKLM or HKCU)
   switch off program launching (`DisableLaunch`), the command pipe (`DisableIpc`), start at
   sign-in (`DisableAutostart`) and alternative config locations (`DisableConfigOverride`).
@@ -22,6 +27,10 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Changed
 
+- **Breaking:** `Win+Ctrl+arrows` no longer resizes, and `Win+R` no longer opens Run unless
+  the resize key is changed. The old `resize_left`, `resize_right`, `resize_up` and
+  `resize_down` settings are ignored; their lines can be deleted from the config file.
+  `Win+Ctrl+Left/Right` goes back to Windows, which uses it to switch virtual desktops.
 - The arguments of `[[launch]]` entries are no longer written to the log, and are removed
   from the config copy in a diagnostics export.
 

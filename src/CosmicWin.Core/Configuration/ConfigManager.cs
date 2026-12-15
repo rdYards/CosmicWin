@@ -213,10 +213,23 @@ public sealed class ConfigManager : IDisposable
         };
     }
 
+    /// <summary>
+    /// Settings from earlier versions that no longer do anything. They are not an error:
+    /// the file loads as usual and the log says once which lines can be deleted.
+    /// </summary>
+    private static void NoteRetired(TomlTable section, string sectionName, params string[] keys)
+    {
+        var found = keys.Where(section.ContainsKey).ToList();
+        if (found.Count > 0)
+            Logger.Instance.Info($"Config: [{sectionName}] {string.Join(", ", found)} no longer exist and are ignored; the lines can be deleted.");
+    }
+
     private static KeybindsConfig ParseKeybinds(TomlTable table)
     {
         if (!table.TryGetValue("keybinds", out var obj) || obj is not TomlTable t)
             return new KeybindsConfig();
+
+        NoteRetired(t, "keybinds", "resize_left", "resize_right", "resize_up", "resize_down");
 
         return new KeybindsConfig
         {
@@ -238,10 +251,8 @@ public sealed class ConfigManager : IDisposable
             MoveToWs2 = GetString(t, "move_to_ws_2", "SUPER+SHIFT+2"),
             MoveToWs3 = GetString(t, "move_to_ws_3", "SUPER+SHIFT+3"),
             LaunchTerminal = GetString(t, "launch_terminal", "SUPER+RETURN"),
-            ResizeLeft = GetString(t, "resize_left", "SUPER+CTRL+LEFT"),
-            ResizeRight = GetString(t, "resize_right", "SUPER+CTRL+RIGHT"),
-            ResizeUp = GetString(t, "resize_up", "SUPER+CTRL+UP"),
-            ResizeDown = GetString(t, "resize_down", "SUPER+CTRL+DOWN"),
+            ResizeOutward = GetString(t, "resize_outward", "SUPER+R"),
+            ResizeInward = GetString(t, "resize_inward", "SUPER+SHIFT+R"),
             ToggleTiling = GetString(t, "toggle_tiling", "SUPER+Y"),
             ToggleOrientation = GetString(t, "toggle_orientation", "SUPER+O"),
             ToggleStack = GetString(t, "toggle_stack", "SUPER+S"),

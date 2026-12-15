@@ -59,6 +59,28 @@ public class DefaultConfigTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void Resize_is_a_hold_on_super_r_and_the_old_resize_keys_are_ignored()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cosmicwin-test-{Guid.NewGuid():N}.toml");
+        try
+        {
+            // A file from before the change: the four old keys, none of the new ones.
+            File.WriteAllText(path, "[keybinds]\nresize_left = \"SUPER+CTRL+LEFT\"\nresize_right = \"SUPER+CTRL+RIGHT\"\n");
+            using var manager = new ConfigManager(path);
+            var kb = manager.Load().Keybinds;
+            Assert.Null(manager.LoadError);
+            Assert.Equal("SUPER+R", kb.ResizeOutward);
+            Assert.Equal("SUPER+SHIFT+R", kb.ResizeInward);
+
+            File.WriteAllText(path, "[keybinds]\nresize_outward = \"SUPER+Z\"\nresize_inward = \"\"\n");
+            kb = manager.Load().Keybinds;
+            Assert.Equal("SUPER+Z", kb.ResizeOutward);
+            Assert.Equal("", kb.ResizeInward);
+        }
+        finally { File.Delete(path); }
+    }
 }
 
 public class SlimConfigTests

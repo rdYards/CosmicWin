@@ -9,6 +9,14 @@ public static class KeybindRegistrar
     /// <summary>Always-on escape hatch: exit and restore all windows. Not configurable.</summary>
     public const string PanicShortcut = "CTRL+ALT+SHIFT+Q";
 
+    private static Dictionary<int, Action> ResizeKeys(WindowDispatcher d, bool outward) => new()
+    {
+        [CosmicWin.Core.Interop.NativeMethods.VK_LEFT] = () => d.ResizeEdge(-1, 0, outward),
+        [CosmicWin.Core.Interop.NativeMethods.VK_RIGHT] = () => d.ResizeEdge(1, 0, outward),
+        [CosmicWin.Core.Interop.NativeMethods.VK_UP] = () => d.ResizeEdge(0, -1, outward),
+        [CosmicWin.Core.Interop.NativeMethods.VK_DOWN] = () => d.ResizeEdge(0, 1, outward),
+    };
+
     public static void Register(KeyboardHook hook, WindowDispatcher d, CosmicWinConfig config, Action onPanic, Policy policy)
     {
         hook.ClearRegistrations();
@@ -28,11 +36,9 @@ public static class KeybindRegistrar
         hook.RegisterKeybind(kb.MoveUp, d.MoveUp);
         hook.RegisterKeybind(kb.MoveDown, d.MoveDown);
 
-        // Resize: repeatable, so holding the key keeps resizing
-        hook.RegisterRepeatableKeybind(kb.ResizeLeft, d.ResizeLeft);
-        hook.RegisterRepeatableKeybind(kb.ResizeRight, d.ResizeRight);
-        hook.RegisterRepeatableKeybind(kb.ResizeUp, d.ResizeUp);
-        hook.RegisterRepeatableKeybind(kb.ResizeDown, d.ResizeDown);
+        // Resize (COSMIC): hold the keys and press arrows; holding an arrow keeps resizing.
+        hook.RegisterHoldMode(kb.ResizeOutward, "ResizeOutward", ResizeKeys(d, outward: true));
+        hook.RegisterHoldMode(kb.ResizeInward, "ResizeInward", ResizeKeys(d, outward: false));
 
         // Window actions
         hook.RegisterKeybind(kb.CloseWindow, d.CloseWindow);

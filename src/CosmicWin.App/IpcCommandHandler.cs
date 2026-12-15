@@ -108,6 +108,18 @@ public sealed class IpcCommandHandler
                     default: return "error: move needs left, right, up or down";
                 }
                 break;
+            case "grow":
+            case "shrink":
+                bool outward = action == "grow";
+                switch (arg)
+                {
+                    case "left": _dispatcher.ResizeEdge(-1, 0, outward); break;
+                    case "right": _dispatcher.ResizeEdge(1, 0, outward); break;
+                    case "up": _dispatcher.ResizeEdge(0, -1, outward); break;
+                    case "down": _dispatcher.ResizeEdge(0, 1, outward); break;
+                    default: return $"error: {action} needs left, right, up or down";
+                }
+                break;
             default:
                 return $"error: unknown action '{action}'";
         }

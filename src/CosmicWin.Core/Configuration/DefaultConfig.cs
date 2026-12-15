@@ -44,10 +44,6 @@ move_to_ws_1    = "SUPER+SHIFT+1"
 move_to_ws_2    = "SUPER+SHIFT+2"
 move_to_ws_3    = "SUPER+SHIFT+3"
 launch_terminal = "SUPER+RETURN"
-resize_left    = "SUPER+CTRL+LEFT"
-resize_right   = "SUPER+CTRL+RIGHT"
-resize_up      = "SUPER+CTRL+UP"
-resize_down    = "SUPER+CTRL+DOWN"
 minimize_all = "SUPER+D"               # Minimize all windows on current workspace
 minimize_window = "SUPER+M"            # Minimize active window
 restore_minimized = "SUPER+SHIFT+M"    # Restore minimized windows on current workspace
@@ -60,12 +56,17 @@ toggle_tiling      = "SUPER+Y"         # Auto-tiling on/off for the current work
 toggle_orientation = "SUPER+O"         # Flip the focused group: side by side <-> top to bottom
 toggle_stack       = "SUPER+S"         # Make the focused tile a stack (tabs) / dissolve it
 swap_window        = "SUPER+X"         # Mark a window; press again on another to swap the two
+# Resizing is a hold: keep the keys down and press an arrow (hold the arrow to keep going).
+# While bound, Win+R (Run) and Win+Shift+R do not reach Windows; Run is still in the
+# right-click menu of the Start button. "SUPER+Z" / "SUPER+SHIFT+Z" keeps Win+R for Run.
+resize_outward     = "SUPER+R"         # + arrow: grow the focused window on that side
+resize_inward      = "SUPER+SHIFT+R"   # + arrow: shrink the focused window on that side
 # COSMIC also offers SUPER+H/J/K/L for focus. Windows reserves Win+L (lock) and does not
 # let any program take it over, so only the arrow keys are bound by default.
 
 # ─────────────────────── Windows shortcuts ───────────────────────
 # A tap of the Windows key still opens the Start menu, and any Win+key combo that is
-# not bound above is handed to Windows unchanged (Win+E, Win+R, Win+V, Win+Shift+S, ...).
+# not bound above is handed to Windows unchanged (Win+E, Win+V, Win+Shift+S, ...).
 # List combos here only if you want them blocked completely.
 [windows_keys_to_suppress]
 keys = []

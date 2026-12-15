@@ -78,12 +78,13 @@ Once the files exist, delete this comment's opening and closing lines to show th
 
 It deliberately does nothing else. The Windows taskbar, Start menu and system tray are left
 alone, a tap of the Windows key still opens Start, and any `Win+key` shortcut CosmicWin does
-not use itself (`Win+E`, `Win+R`, `Win+V`, `Win+L`, `Win+Shift+S`, ...) goes to Windows as
+not use itself (`Win+E`, `Win+V`, `Win+L`, `Win+Shift+S`, ...) goes to Windows as
 usual.
 
 The icon in the notification area (next to the clock) has a right-click menu with Pause
 tiling, Start at logon, Quit and a small **Settings** submenu for the things most often
-changed: tiling on the current workspace, gap size, animations, and what `Win+number` does.
+changed: tiling on the current workspace, gap size, animations, what `Win+number` does and
+which key resizes.
 Those clicks change just that value in the config file and keep your comments; everything
 else is set in the file itself.
 
@@ -96,7 +97,8 @@ changed in the config file; set one to `""` to hand the combination back to Wind
 |---|---|
 | `SUPER + ←/→/↑/↓` | Focus window in direction |
 | `SUPER + SHIFT + ←/→/↑/↓` | Move window through the tiles, then to the next monitor |
-| `SUPER + CTRL + ←/→/↑/↓` | Resize focused window |
+| hold `SUPER + R`, press `←/→/↑/↓` | Grow the focused window on that side |
+| hold `SUPER + SHIFT + R`, press `←/→/↑/↓` | Shrink the focused window on that side |
 | `SUPER + Q` | Close window |
 | `SUPER + T` | Toggle floating |
 | `SUPER + F` | Toggle fullscreen |
@@ -123,6 +125,9 @@ Differences from COSMIC that come from Windows itself:
   not let programs take it over, so only the arrow keys are bound.
 - `SUPER + S` and `SUPER + X` replace Windows Search and the Win+X quick menu. Search is
   still one tap of the Windows key away; the quick menu is a right-click on Start.
+- `SUPER + R` replaces the Run dialog, which is also in that right-click menu. If you would
+  rather keep `Win+R`, pick another resize key under **Settings** in the tray menu
+  (`Win+Z` or `Win+J`), or set any key you like in the config file.
 
 ### Configuration
 

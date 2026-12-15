@@ -312,16 +312,13 @@ public sealed class WindowDispatcher
 
     // ──────────────── Window Resizing ────────────────
 
-    public void ResizeLeft() => ResizeInDirection(-1, 0);
-    public void ResizeRight() => ResizeInDirection(1, 0);
-    public void ResizeUp() => ResizeInDirection(0, -1);
-    public void ResizeDown() => ResizeInDirection(0, 1);
-
     /// <summary>
-    /// Resize the focused window by adjusting the nearest tile border in the given direction.
-    /// All sibling windows in the workspace retile immediately (Hyprland-style, no animation).
+    /// Move one edge of the focused window's tile (dx/dy = -1, 0, +1 names the side):
+    /// outward grows the window on that side, inward shrinks it (COSMIC: hold Super+R or
+    /// Super+Shift+R and press an arrow). The workspace retiles at once, without animation,
+    /// so that key-repeats always act on the layout as it is now.
     /// </summary>
-    private void ResizeInDirection(int dx, int dy)
+    public void ResizeEdge(int dx, int dy, bool outward)
     {
         try
         {
@@ -332,18 +329,15 @@ public sealed class WindowDispatcher
             var ws = _workspaceManager.GetActiveWorkspace(monIdx);
             if (ws == null) return;
 
-            // Step size: 3.5 % of the relevant split.
-            // Immediate retile (animate:false) so rapid key-repeats are always
-            // applied to the up-to-date layout — no stale mid-animation positions.
-            if (_tilingEngine.ResizeInDirection(ws, hwnd, dx, dy, 0.035))
+            if (_tilingEngine.ResizeEdge(ws, hwnd, dx, dy, outward))
             {
                 _tilingEngine.TileWorkspace(ws, animate: false);
-                Logger.Instance.Debug($"Resized window {hwnd} in direction ({dx},{dy})");
+                Logger.Instance.Debug($"Resized window {hwnd}: edge ({dx},{dy}) {(outward ? "outward" : "inward")}");
             }
         }
         catch (Exception ex)
         {
-            Logger.Instance.Error("Error in ResizeInDirection", ex);
+            Logger.Instance.Error("Error in ResizeEdge", ex);
         }
     }
 
