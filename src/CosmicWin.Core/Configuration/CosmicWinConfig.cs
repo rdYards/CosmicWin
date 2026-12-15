@@ -97,6 +97,7 @@ public sealed class AnimationsConfig
 
 public sealed class LayoutConfig
 {
+    public bool AutoTiling { get; init; } = true;
     public int GapsInner { get; init; } = 4;
     public int GapsOuter { get; init; } = 0;
     public int BorderSize { get; init; } = 2;

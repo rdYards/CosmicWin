@@ -105,6 +105,7 @@ popin_percent     = 80            # Start scale for popin style (0-100)
 
 # ─────────────────────── Layout ───────────────────────
 [layout]
+auto_tiling  = true # Tile windows on every workspace; SUPER+Y switches a single one
 gaps_inner   = 4    # Pixels between adjacent windows
 gaps_outer   = 0    # Pixels from screen edges
 border_size  = 2    # Active/inactive border thickness

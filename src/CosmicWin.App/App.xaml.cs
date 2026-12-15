@@ -175,6 +175,7 @@ public partial class App : Application
                 config.Exclude.AllowPopupClassNames);
 
             _workspaceManager = new WorkspaceManager(_monitorManager, _windowTracker);
+            _workspaceManager.AutoTiling = config.Layout.AutoTiling;
             _workspaceManager.Initialize();
 
             _tilingEngine = new TilingEngine(_monitorManager, _animationEngine);
@@ -796,6 +797,8 @@ public partial class App : Application
                 LoadWindowRules(config);
                 _tilingEngine.UpdateLayout(config.Layout.GapsInner, config.Layout.GapsOuter, config.Layout.StackTabHeight);
                 ApplyTheme(config);
+                if (config.Layout.AutoTiling != _workspaceManager.AutoTiling)
+                    _workspaceManager.AutoTiling = config.Layout.AutoTiling;
                 _dispatcher.SetTerminalCommand(config.General.TerminalCommand);
                 _dispatcher.SetWorkspaceMode(config.General.WorkspaceMode);
                 _windowTracker.SetExclusions(

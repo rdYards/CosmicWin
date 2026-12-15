@@ -12,6 +12,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 - Arrows on the focused tile while the resize keys are held, like COSMIC: they mark the
   edges that can move and point out for `Win+R`, in for `Win+Shift+R`. They look like
   Windows' own flyouts, light or dark, tinted with the border colour.
+- Auto-tiling can be switched on and off in the tray menu under Settings, for this workspace or
+  for all of them. The latter is stored as `auto_tiling` in the config file.
 - Tabs of a stack can be closed with their cross or the middle mouse button.
 - Dragging a tile's border or corner with the mouse now resizes it and its neighbours make
   room. Before, the window snapped back to its old size.

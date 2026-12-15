@@ -78,6 +78,21 @@ public sealed class WorkspaceManager
         _windowTracker = windowTracker;
     }
 
+    /// <summary>
+    /// Whether workspaces tile unless switched individually. Setting it applies to all of
+    /// them, also to ones switched the other way before.
+    /// </summary>
+    public bool AutoTiling
+    {
+        get => _autoTiling;
+        set
+        {
+            _autoTiling = value;
+            foreach (var ws in _workspaces.Values) ws.TilingEnabled = value;
+        }
+    }
+    private bool _autoTiling = true;
+
     /// <summary>The Windows virtual desktop in view (empty when Windows does not say).</summary>
     public Guid CurrentDesktop => _current;
 
@@ -118,7 +133,7 @@ public sealed class WorkspaceManager
             number = _desktopNumbers.Count;
             _desktopNumbers[desktop] = number;
         }
-        ws = new Workspace { Id = number, MonitorIndex = monitorIndex, DesktopId = desktop };
+        ws = new Workspace { Id = number, MonitorIndex = monitorIndex, DesktopId = desktop, TilingEnabled = AutoTiling };
         _workspaces[(desktop, monitorIndex)] = ws;
         return ws;
     }

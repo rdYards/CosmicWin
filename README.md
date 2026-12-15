@@ -50,7 +50,7 @@ Start, and any `Win+key` shortcut CosmicWin does not use (`Win+E`, `Win+V`, `Win
 
 Right-click the tray icon to pause tiling, start at logon or quit. Start at logon stays set
 if you move the program's folder. The **Settings** submenu
-covers tiling on the current workspace, gap size, animations, what `Win+number` does and
+covers auto-tiling (this workspace or all), gap size, animations, what `Win+number` does and
 which key resizes. Each click changes one value in the config file and keeps your comments.
 Everything else is set in the file.
 

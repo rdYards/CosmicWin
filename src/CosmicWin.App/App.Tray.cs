@@ -125,7 +125,12 @@ public partial class App
     {
         var settings = new MenuItem { Header = "Settings" };
 
-        var tiling = new MenuItem { Header = "Tile windows on this workspace", IsCheckable = true };
+        var autoTiling = new MenuItem { Header = "Auto-tiling" };
+        var tileAll = new MenuItem { Header = "On all workspaces", IsCheckable = true };
+        tileAll.Click += (_, _) => ChangeConfig(text =>
+            ConfigEditor.SetBool(text, "layout", "auto_tiling", tileAll.IsChecked));
+
+        var tiling = new MenuItem { Header = "On this workspace", IsCheckable = true };
         tiling.Click += (_, _) => Guarded("toggle tiling", () =>
         {
             // "This workspace" is the one on the monitor the menu was opened on.
@@ -169,7 +174,10 @@ public partial class App
             resizeItems.Add((item, key));
         }
 
-        settings.Items.Add(tiling);
+        autoTiling.Items.Add(tiling);
+        autoTiling.Items.Add(tileAll);
+
+        settings.Items.Add(autoTiling);
         settings.Items.Add(gaps);
         settings.Items.Add(animations);
         settings.Items.Add(workspaces);
@@ -180,6 +188,8 @@ public partial class App
         {
             var config = _configManager.Current;
             int monitor = _monitorManager.GetMonitorAtCursor()?.Index ?? 0;
+            tileAll.IsChecked = config.Layout.AutoTiling;
+            tiling.InputGestureText = config.Keybinds.ToggleTiling.Replace("SUPER", "Win");
             tiling.IsChecked = _workspaceManager.GetActiveWorkspace(monitor)?.TilingEnabled ?? true;
             foreach (var (item, pixels) in gapItems)
                 item.IsChecked = config.Layout.GapsInner == pixels && config.Layout.GapsOuter == pixels;
