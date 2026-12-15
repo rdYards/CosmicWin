@@ -29,6 +29,7 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Lists running process names, only for that export and the log's session header | To note whether another window tool (FancyZones, AutoHotkey, komorebi, …) is running. Names are compared against a fixed list; no other process is opened or read | `Process.GetProcesses` |
 | Reads the Windows Application event log, only for that export | To include Windows' own record of a CosmicWin crash. Only entries that name CosmicWin are kept; the log is readable by every user | `EventLogReader` |
 | Keeps a small marker file `running-*.txt` next to the log while it runs | To notice at the next start that the previous session ended without a normal shutdown | |
+| Asks the windows in a stack for their icon | To show it on the tab | `SendMessageTimeout(WM_GETICON)`, `GetClassLongPtr` |
 | Optional `HKCU\…\CurrentVersion\Run\CosmicWin` value | Start at logon, off by default | |
 | Named mutex `Local\CosmicWin-…` | Refuse to start a second copy in the same session | `CreateMutex` |
 | Sets `ForegroundLockTimeout` to 0 while it runs | Reliable keyboard focus switching. Not written to the registry; the previous value is put back on quit, the panic key and a crash. If the process is killed it stays 0 until you sign out | `SystemParametersInfo` |

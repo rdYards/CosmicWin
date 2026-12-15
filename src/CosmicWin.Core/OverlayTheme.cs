@@ -7,7 +7,7 @@ namespace CosmicWin.Core;
 /// The shared look of CosmicWin's overlays: Windows 11's own flyout colours, light or dark
 /// like the rest of Windows, with a tint of the outline's colour.
 /// </summary>
-internal readonly record struct OverlayTheme(Color Accent, bool Dark)
+public readonly record struct OverlayTheme(Color Accent, bool Dark)
 {
     private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
@@ -15,6 +15,7 @@ internal readonly record struct OverlayTheme(Color Accent, bool Dark)
     public Color Outline => Mix(Dark ? Color.FromRgb(0x45, 0x45, 0x45) : Color.FromRgb(0xD6, 0xD6, 0xD6), Accent, 0.30);
     /// <summary>Pastel accents read well on dark but vanish on light: deepen them there.</summary>
     public Color Icon => Dark ? Mix(Accent, Colors.White, 0.25) : Mix(Accent, Colors.Black, 0.50);
+    public Color Text => Dark ? Colors.White : Color.FromRgb(0x1B, 0x1B, 0x1B);
     /// <summary>For an icon drawn on the accent colour itself.</summary>
     public Color IconOnAccent =>
         0.299 * Accent.R + 0.587 * Accent.G + 0.114 * Accent.B > 140 ? Colors.Black : Colors.White;

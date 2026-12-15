@@ -46,8 +46,11 @@ public sealed class TilingEngine
     }
 
     /// <summary>Make the tree's rectangles current for this workspace's monitor.</summary>
-    private void Measure(Workspace workspace) =>
-        workspace.Layout.Calculate(TilingArea(workspace), _gapsInner, _stackTabHeight);
+    private void Measure(Workspace workspace)
+    {
+        double scale = _monitorManager.GetByIndex(workspace.MonitorIndex)?.ScaleFactor ?? 1;
+        workspace.Layout.Calculate(TilingArea(workspace), _gapsInner, (int)(_stackTabHeight * scale));
+    }
 
     /// <summary>
     /// The tiled window that had the focus last: the one a new window opens beside. The new
@@ -316,7 +319,11 @@ public sealed class TilingEngine
     public IntPtr FocusTarget(Workspace workspace, IntPtr hwnd, Direction direction)
     {
         Measure(workspace);
-        return workspace.Layout.FocusTarget(hwnd, direction);
+        var target = workspace.Layout.FocusTarget(hwnd, direction);
+        // Walking through a stack already makes the next tab the front one.
+        if (target != IntPtr.Zero && workspace.Layout.FindTile(target) is { IsStack: true })
+            LayoutChanged?.Invoke(workspace);
+        return target;
     }
 
     /// <summary>

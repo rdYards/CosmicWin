@@ -109,7 +109,7 @@ gaps_inner   = 4    # Pixels between adjacent windows
 gaps_outer   = 0    # Pixels from screen edges
 border_size  = 2    # Active/inactive border thickness
 rounding     = 8    # Corner radius in pixels
-stack_tab_height = 28 # Height in pixels of the tab strip above a stack
+stack_tab_height = 28 # Height of the tab strip above a stack, in pixels at 100% scaling
 
 # ─────────────────────── Theme ───────────────────────
 # Colors in hex format. Catppuccin Mocha palette by default.

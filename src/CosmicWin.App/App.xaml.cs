@@ -185,7 +185,8 @@ public partial class App : Application
             // Overlays: drop preview for drag-to-tile, tab strips above stacks
             _dropPreview = new DropPreviewOverlay();
             _dropPreview.Start();
-            _stackTabs = new StackTabRenderer(NativeMethods.GetWindowTitle, hwnd => NativeMethods.ForceForegroundWindow(hwnd));
+            _stackTabs = new StackTabRenderer(NativeMethods.GetWindowTitle, BringTabToFront,
+                close: hwnd => NativeMethods.PostMessage(hwnd, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero));
             _dragTile = new DragTileController(_workspaceManager, _tilingEngine, _monitorManager, _dropPreview);
 
             _dispatcher = new WindowDispatcher(_windowTracker, _workspaceManager, _tilingEngine, _monitorManager);
@@ -474,6 +475,13 @@ public partial class App : Application
 
     // ──────────────── Stacks and drag-to-tile ────────────────
 
+    private void BringTabToFront(IntPtr hwnd)
+    {
+        // The strip first: the window may take a moment to come to the front.
+        if (_workspaceManager.FindWorkspaceForWindow(hwnd) is { } ws) _tilingEngine.NoteFocus(ws, hwnd);
+        NativeMethods.ForceForegroundWindow(hwnd);
+    }
+
     /// <summary>
     /// Layout changes can arrive in bursts and from inside hook callbacks: redraw the tab
     /// strips once, afterwards, on the dispatcher.
@@ -482,7 +490,7 @@ public partial class App : Application
     {
         if (_tabRefreshQueued || _shuttingDown) return;
         _tabRefreshQueued = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
         {
             _tabRefreshQueued = false;
             RefreshStackTabs();
@@ -748,6 +756,7 @@ public partial class App : Application
             _borderRenderer?.TrackWindow(hwnd);
         }
         _resizeArrows.Refresh();
+        QueueStackTabRefresh(); // the focused stack stands out
 
         UpdateInactiveOpacity(hwnd, _configManager.Current.Theme.InactiveOpacity);
     }
@@ -766,10 +775,10 @@ public partial class App : Application
             config.Theme.BorderInactive,
             config.Layout.BorderSize,
             config.Layout.Rounding);
-        _stackTabs?.UpdateTheme(config.Theme.BorderActive, config.Theme.BorderInactive);
         // The same colour as the outline they belong to, which prefers its gradient.
         var gradient = config.Theme.BorderActiveGradient;
         string accent = gradient.Count >= 2 ? gradient[0] : config.Theme.BorderActive;
+        _stackTabs?.SetColor(accent);
         _dropPreview?.SetColor(accent);
         _resizeArrows?.SetColor(accent);
     }

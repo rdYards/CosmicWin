@@ -747,6 +747,31 @@ public static class NativeMethods
         return SystemParametersInfo(SPI_GETDRAGFULLWINDOWS, 0, ref on, 0) ? on != 0 : null;
     }
 
+    private const uint WM_GETICON = 0x007F;
+    private const uint SMTO_ABORTIFHUNG = 0x0002;
+    private const int GCLP_HICON = -14;
+    private const int GCLP_HICONSM = -34;
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam,
+        uint flags, uint timeoutMs, out IntPtr result);
+
+    [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")]
+    private static extern IntPtr GetClassLongPtr(IntPtr hWnd, int index);
+
+    /// <summary>
+    /// The icon a window shows in its title bar, or zero. It belongs to that window: do not
+    /// destroy it. A program that does not answer within 50 ms is not waited for.
+    /// </summary>
+    public static IntPtr GetWindowIcon(IntPtr hwnd)
+    {
+        foreach (int size in new[] { 1, 2 }) // ICON_BIG scales down well, ICON_SMALL2 always answers
+            if (SendMessageTimeout(hwnd, WM_GETICON, size, IntPtr.Zero, SMTO_ABORTIFHUNG, 50, out var icon) != IntPtr.Zero
+                && icon != IntPtr.Zero) return icon;
+        var ofClass = GetClassLongPtr(hwnd, GCLP_HICON);
+        return ofClass != IntPtr.Zero ? ofClass : GetClassLongPtr(hwnd, GCLP_HICONSM);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct CURSORINFO
     {

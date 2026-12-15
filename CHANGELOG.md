@@ -12,6 +12,7 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 - Arrows on the focused tile while the resize keys are held, like COSMIC: they mark the
   edges that can move and point out for `Win+R`, in for `Win+Shift+R`. They look like
   Windows' own flyouts, light or dark, tinted with the border colour.
+- Tabs of a stack can be closed with their cross or the middle mouse button.
 - Dragging a tile's border or corner with the mouse now resizes it and its neighbours make
   room. Before, the window snapped back to its old size.
 
@@ -31,6 +32,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 - While CosmicWin tiles, Windows no longer snaps windows dragged to the edge of the screen: its
   preview covered CosmicWin's. Pausing or quitting switches it back on.
 - Moving tiles with the keyboard is animated when animations are on (tray menu, Settings).
+- Stack tabs look like part of Windows 11: program icon, light or dark, tinted with the border
+  colour, and a line under the front tab. The tab strip follows the monitor's scaling.
 - The drop preview looks like Windows' own snap preview, light or dark, tinted with the
   border colour. It shows exactly the area the window will get, and an icon when it will
   be stacked.
@@ -43,6 +46,7 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Fixed
 
+- The highlighted tab changes at once when you click a tab or switch with the keyboard.
 - The drop preview did not show up when a window was dragged by its title bar without `Win`,
   also with "Show window contents while dragging" switched off in Windows.
   Pressing `Win` during such a drag no longer opens the Start menu.
