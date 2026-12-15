@@ -501,8 +501,8 @@ def social(fonts):
     items.append(Group(shapes, 92, 152, 3.5))
     words, _ = wordmark(fonts, 128, 492, 318, p["paper"], p["win_on_dark"])
     items += words
-    items.append(text("Tiling for Windows. Just tiling.", fonts["regular"], 40, 496, 388, p["paper"])[0])
-    items.append(text("No admin rights. No drivers. Runs on enterprise PCs.", fonts["regular"], 28, 496, 436,
+    items.append(text("COSMIC-style tiling for Windows", fonts["regular"], 40, 496, 388, p["paper"])[0])
+    items.append(text("No admin rights. No drivers. Your taskbar stays the same.", fonts["regular"], 28, 496, 436,
                       p["muted"])[0])
     return items, defs
 
