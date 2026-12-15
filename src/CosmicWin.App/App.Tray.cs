@@ -42,6 +42,8 @@ public partial class App
     private ContextMenu CreateTrayMenu()
     {
         var menu = new ContextMenu();
+        ApplyMenuTheme(menu);
+        menu.Opened += (_, _) => ApplyMenuTheme(menu);
 
         _pauseItem = new MenuItem { Header = "Pause tiling", IsCheckable = true };
         _pauseItem.Click += (_, _) => SetPaused(_pauseItem.IsChecked);
@@ -59,6 +61,9 @@ public partial class App
             Logger.Instance.Info($"Autostart toggled to {autostartItem.IsChecked} via tray menu");
         };
 
+        var quit = MenuAction("Quit", () => Shutdown());
+        quit.InputGestureText = KeybindRegistrar.PanicShortcut;
+
         menu.Items.Add(_pauseItem);
         menu.Items.Add(CreateSettingsMenu(menu));
         menu.Items.Add(new Separator());
@@ -68,8 +73,35 @@ public partial class App
         menu.Items.Add(MenuAction("Export diagnostics…", ExportDiagnostics));
         menu.Items.Add(autostartItem);
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuAction($"Quit  ({KeybindRegistrar.PanicShortcut})", () => Shutdown()));
+        menu.Items.Add(quit);
         return menu;
+    }
+
+    private bool? _menuIsDark;
+
+    /// <summary>
+    /// Give the menu the look of Windows 11's own, light or dark: .NET's Fluent theme. Only
+    /// for the menu, because applied to the whole program it would restyle the overlays.
+    /// </summary>
+    private void ApplyMenuTheme(ContextMenu menu)
+    {
+        bool dark = OverlayTheme.AppsUseDarkTheme();
+        if (_menuIsDark == dark) return;
+        _menuIsDark = dark;
+        try
+        {
+            var theme = new System.Windows.ResourceDictionary
+            {
+                Source = new Uri($"pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml"),
+            };
+            menu.Resources.MergedDictionaries.Clear();
+            menu.Resources.MergedDictionaries.Add(theme);
+            if (theme[typeof(ContextMenu)] is System.Windows.Style style) menu.Style = style;
+        }
+        catch (Exception ex)
+        {
+            Logger.Instance.Warn($"Could not give the tray menu the Windows 11 look: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     // ──────────────── Quick settings ────────────────

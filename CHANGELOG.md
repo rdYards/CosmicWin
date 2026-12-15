@@ -34,6 +34,7 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 - Moving tiles with the keyboard is animated when animations are on (tray menu, Settings).
 - Stack tabs look like part of Windows 11: program icon, light or dark, tinted with the border
   colour, and a line under the front tab. The tab strip follows the monitor's scaling.
+- The tray menu has the look of Windows 11's menus, light or dark.
 - The drop preview looks like Windows' own snap preview, light or dark, tinted with the
   border colour. It shows exactly the area the window will get, and an icon when it will
   be stacked.
