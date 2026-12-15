@@ -100,6 +100,91 @@ public class SlimConfigTests
     }
 }
 
+public class ConfigEditorTests
+{
+    private const string Sample =
+        "# my settings\n" +
+        "[general]\n" +
+        "workspace_count  = 3     # how many\n" +
+        "\n" +
+        "[layout]\n" +
+        "  gaps_inner = 4 # px, see \"docs\"\n" +
+        "gaps_outer   = 0\n" +
+        "\n" +
+        "[animations]\n" +
+        "enabled = true            # Off by default\n" +
+        "easing = \"ease # out\"   # a string with a hash\n" +
+        "\n" +
+        "[[launch]]\n" +
+        "enabled = \"not this one\"\n";
+
+    [Fact]
+    public void Changes_only_the_value_and_keeps_indentation_spacing_and_comment()
+    {
+        var result = ConfigEditor.SetInt(Sample, "layout", "gaps_inner", 16);
+        Assert.Equal(Sample.Replace("  gaps_inner = 4 # px", "  gaps_inner = 16 # px"), result);
+    }
+
+    [Fact]
+    public void Only_touches_the_key_in_the_named_section()
+    {
+        var result = ConfigEditor.SetBool(Sample, "animations", "enabled", false);
+        Assert.Contains("enabled = false            # Off by default", result);
+        Assert.Contains("enabled = \"not this one\"", result);
+    }
+
+    [Fact]
+    public void A_hash_inside_a_string_is_not_taken_for_a_comment()
+    {
+        var result = ConfigEditor.SetString(Sample, "animations", "easing", "linear");
+        Assert.Contains("easing = \"linear\"   # a string with a hash", result);
+    }
+
+    [Fact]
+    public void A_missing_key_is_added_under_its_section_and_a_missing_section_at_the_end()
+    {
+        var added = ConfigEditor.SetString(Sample, "general", "workspace_mode", "virtual");
+        Assert.Contains("[general]\nworkspace_mode = \"virtual\"\nworkspace_count  = 3", added);
+
+        var appended = ConfigEditor.SetInt("# only a comment\n", "layout", "gaps_inner", 8);
+        Assert.Equal("# only a comment\n\n[layout]\ngaps_inner = 8\n", appended);
+    }
+
+    [Fact]
+    public void Windows_line_endings_are_preserved()
+    {
+        var crlf = Sample.Replace("\n", "\r\n");
+        var result = ConfigEditor.SetInt(crlf, "layout", "gaps_outer", 8);
+        Assert.Equal(crlf.Replace("gaps_outer   = 0", "gaps_outer   = 8"), result);
+    }
+
+    [Fact]
+    public void Editing_the_generated_default_file_round_trips_through_the_parser()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cosmicwin-test-{Guid.NewGuid():N}.toml");
+        try
+        {
+            var text = DefaultConfig.Content;
+            text = ConfigEditor.SetInt(text, "layout", "gaps_inner", 16);
+            text = ConfigEditor.SetInt(text, "layout", "gaps_outer", 16);
+            text = ConfigEditor.SetBool(text, "animations", "enabled", true);
+            text = ConfigEditor.SetString(text, "general", "workspace_mode", "monitor_bound");
+            File.WriteAllText(path, text);
+
+            using var manager = new ConfigManager(path);
+            var config = manager.Load();
+            Assert.Null(manager.LoadError);
+            Assert.Equal(16, config.Layout.GapsInner);
+            Assert.Equal(16, config.Layout.GapsOuter);
+            Assert.True(config.Animations.Enabled);
+            Assert.Equal("monitor_bound", config.General.WorkspaceMode);
+            // Nothing but those four lines changed.
+            Assert.Equal(4, DefaultConfig.Content.Split('\n').Zip(text.Split('\n')).Count(p => p.First != p.Second));
+        }
+        finally { File.Delete(path); }
+    }
+}
+
 public class OutOfTheBoxTests
 {
     private static string TempConfig() =>
