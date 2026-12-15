@@ -100,8 +100,225 @@ public class SlimConfigTests
     }
 }
 
+/// <summary>One class, so these run one after another: they replace the process-wide logger.</summary>
+public class LoggerTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"cosmicwin-log-{Guid.NewGuid():N}");
+    private readonly string _log;
+
+    public LoggerTests()
+    {
+        Directory.CreateDirectory(_dir);
+        _log = Path.Combine(_dir, "cosmicwin.log");
+        Logger.Initialize(_log);
+    }
+
+    public void Dispose()
+    {
+        Logger.Instance.Dispose();
+        try { Directory.Delete(_dir, recursive: true); } catch { /* best effort */ }
+    }
+
+    private string ReadLog()
+    {
+        using var stream = new FileStream(_log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    [Fact]
+    public void Exceptions_are_logged_with_type_hresult_and_inner_exceptions()
+    {
+        try { throw new InvalidOperationException("outer problem", new ArgumentException("inner cause")); }
+        catch (Exception ex) { Logger.Instance.Error("Boom", ex); }
+
+        string text = ReadLog();
+        Assert.Contains("System.InvalidOperationException: outer problem", text);
+        Assert.Contains("System.ArgumentException: inner cause", text);
+        Assert.Contains("[0x80131509]", text);
+    }
+
+    [Fact]
+    public void Lines_carry_level_and_thread()
+    {
+        Logger.Instance.Info("hello-thread-test");
+        Assert.Matches(@"\[INFO\] \[t\d+\] hello-thread-test", ReadLog());
+    }
+
+    [Fact]
+    public void A_repeating_message_is_written_once_a_minute_with_a_count()
+    {
+        for (int i = 0; i < 5; i++)
+            Logger.Instance.LogOnce(Logger.Level.WARN, "repeat-test", "same-thing-again", nowTick: 1_000 + i);
+        Logger.Instance.LogOnce(Logger.Level.WARN, "repeat-test", "same-thing-again", nowTick: 1_000 + 61_000);
+        Logger.Instance.LogOnce(Logger.Level.WARN, "other-key", "same-thing-again-elsewhere", nowTick: 1_001);
+
+        string text = ReadLog();
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(text, "same-thing-again(?!-)").Count);
+        Assert.Contains("same-thing-again (and 4 more like it in the last minute)", text);
+        Assert.Contains("same-thing-again-elsewhere", text);
+    }
+
+    [Fact]
+    public void A_win32_failure_names_the_call_the_window_and_the_error()
+    {
+        Logger.Instance.Win32("SetWindowPos (test)", 5, (IntPtr)4242);
+        string text = ReadLog();
+        Assert.Contains("SetWindowPos (test) failed for [4242]: Win32 error 5, ", text);
+        Assert.Contains("[WARN]", text);
+    }
+
+    [Fact]
+    public void Another_process_can_append_to_the_log_while_it_is_open()
+    {
+        Logger.Instance.Info("line-one");
+        using (var other = new FileStream(_log, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+        using (var writer = new StreamWriter(other))
+            writer.WriteLine("from-another-process");
+        Logger.Instance.Info("line-two");
+
+        string text = ReadLog();
+        Assert.True(text.IndexOf("line-one") < text.IndexOf("from-another-process"));
+        Assert.True(text.IndexOf("from-another-process") < text.IndexOf("line-two"));
+    }
+
+    [Fact]
+    public void A_log_file_that_cannot_be_opened_does_not_stop_the_program()
+    {
+        string locked = Path.Combine(_dir, "locked.log");
+        using var hold = new FileStream(locked, FileMode.Create, FileAccess.Write, FileShare.None);
+        Logger.Initialize(locked);
+        Logger.Instance.Info("goes nowhere");
+        Assert.False(Logger.Instance.IsWritable);
+    }
+}
+
+public class SessionMarkerTests
+{
+    [Fact]
+    public void A_marker_left_behind_reports_the_unclean_session_and_a_clean_end_clears_it()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"cosmicwin-marker-{Guid.NewGuid():N}");
+        try
+        {
+            string marker = SessionMarker.PathFor(Path.Combine(dir, "cosmicwin.log"), "cosmicwin-ipc");
+            Assert.Null(SessionMarker.Begin(marker, new DateTime(2026, 12, 14, 9, 0, 0)));
+            Assert.StartsWith("started 2026-12-14 09:00:00", SessionMarker.Peek(marker));
+
+            Assert.StartsWith("started 2026-12-14 09:00:00", SessionMarker.Begin(marker, new DateTime(2026, 12, 14, 10, 0, 0)));
+
+            SessionMarker.End(marker);
+            Assert.Null(SessionMarker.Peek(marker));
+            Assert.Null(SessionMarker.Begin(marker, DateTime.Now));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+}
+
+public class SystemReportTests
+{
+    [Fact]
+    public void Only_settings_that_differ_from_the_defaults_are_listed()
+    {
+        Assert.Contains("every setting is at its default", SystemReport.NonDefaultSettings(new CosmicWinConfig()));
+
+        var changed = new CosmicWinConfig { Layout = new LayoutConfig { GapsInner = 3 } };
+        string text = SystemReport.NonDefaultSettings(changed);
+        Assert.Contains($"Layout.GapsInner = 3 (default {new LayoutConfig().GapsInner})", text);
+        Assert.DoesNotContain("Keybinds", text);
+        Assert.DoesNotContain("GapsOuter", text);
+    }
+
+    [Fact]
+    public void Every_shortcut_is_listed_by_name()
+    {
+        string text = SystemReport.Keybinds(new KeybindsConfig());
+        Assert.Contains("ToggleTiling = SUPER+Y", text);
+        Assert.Contains("FocusLeft = SUPER+LEFT", text);
+    }
+
+    [Fact]
+    public void Known_window_tools_are_recognised_by_process_name_only()
+    {
+        var found = SystemReport.ConflictsAmong(new[] { "explorer", "powertoys.fancyzones", "chrome", "AutoHotkey64" });
+        Assert.Equal(new[] { "PowerToys.FancyZones", "AutoHotkey64" }, found);
+        Assert.Empty(SystemReport.ConflictsAmong(new[] { "explorer", "notepad" }));
+    }
+
+    [Fact]
+    public void The_window_table_names_program_and_class_but_never_the_title()
+    {
+        var window = new ManagedWindow
+        {
+            Handle = (IntPtr)77, Title = "Payroll 2026 - Excel", ProcessName = "excel", ClassName = "XLMAIN",
+            MonitorIndex = 1, WorkspaceId = 2, IsFloating = true,
+        };
+        string text = SystemReport.WindowTable(new[] { window });
+        Assert.Contains("[77] excel class=XLMAIN mon=1 ws=3 floating", text);
+        Assert.DoesNotContain("Payroll", text);
+        Assert.DoesNotContain("Payroll", window.ToString());
+        Assert.Contains("(none)", SystemReport.WindowTable(Array.Empty<ManagedWindow>()));
+    }
+
+    [Theory]
+    [InlineData("d.FocusLeft", "FocusLeft")]
+    [InlineData("() => d.SwitchToWorkspace(0)", "SwitchToWorkspace(0)")]
+    [InlineData("() => d.LaunchProgram(cmd, args)", "LaunchProgram(cmd, args)")]
+    [InlineData("onPanic", "onPanic")]
+    [InlineData(null, "(action)")]
+    public void Action_names_in_the_log_are_short(string? expression, string expected) =>
+        Assert.Equal(expected, KeyboardHook.ShortName(expression));
+}
+
 public class DiagnosticsExporterTests
 {
+    [Fact]
+    public void Scrub_replaces_account_pc_and_domain_names_as_whole_words()
+    {
+        var words = DiagnosticsExporter.PrivateWords("jdoe", "DESKTOP-AB12", "CORP");
+        string scrubbed = DiagnosticsExporter.Scrub(
+            @"C:\Users\jdoe\x; user JDoe on DESKTOP-AB12 (CORP\jdoe); jdoe2 stays", @"C:\Users\jdoe", words);
+
+        Assert.Equal(@"%USERPROFILE%\x; user <user> on <pc> (<domain>\<user>); jdoe2 stays", scrubbed);
+    }
+
+    [Fact]
+    public void Scrub_keeps_current_window_lines_and_removes_titles_from_old_ones()
+    {
+        string scrubbed = DiagnosticsExporter.Scrub(
+            "[123] chrome class=Chrome_WidgetWin_1 WS=0 Mon=1\n[9] Secret Title WS=0 Mon=0\n", null);
+        Assert.Contains("[123] chrome class=Chrome_WidgetWin_1 WS=0 Mon=1", scrubbed);
+        Assert.Contains("[9] <title removed> WS=0 Mon=0", scrubbed);
+    }
+
+    [Fact]
+    public void Export_adds_extra_files_and_scrubs_them_too()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"cosmicwin-diag-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string log = Path.Combine(dir, "cosmicwin.log");
+            File.WriteAllText(log, "user jdoe pressed a key\n");
+            string zip = DiagnosticsExporter.Export(Path.Combine(dir, "out"), log, Path.Combine(dir, "missing.toml"),
+                "pc DESKTOP-AB12", userProfile: null, new DateTime(2026, 12, 14, 9, 30, 0),
+                extraFiles: new Dictionary<string, string> { ["windows-events.txt"] = "crash seen by jdoe" },
+                privateWords: DiagnosticsExporter.PrivateWords("jdoe", "DESKTOP-AB12", null));
+
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+            string Read(string name)
+            {
+                using var reader = new StreamReader(archive.GetEntry(name)!.Open());
+                return reader.ReadToEnd();
+            }
+            Assert.Equal("crash seen by <user>", Read("windows-events.txt"));
+            Assert.Equal("pc <pc>", Read("system.txt"));
+            Assert.Contains("user <user> pressed a key", Read("cosmicwin.log"));
+            Assert.Null(archive.GetEntry("cosmicwin.toml"));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     [Fact]
     public void Scrub_replaces_the_profile_path_and_old_style_window_titles()
     {
