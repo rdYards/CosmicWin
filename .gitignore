@@ -20,6 +20,8 @@ packages/
 
 # Logs
 *.log
+# Logs and diagnostics zips dropped here for debugging
+/logs/
 
 # OS
 Thumbs.db

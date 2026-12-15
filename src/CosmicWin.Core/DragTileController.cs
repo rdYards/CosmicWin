@@ -6,8 +6,8 @@ namespace CosmicWin.Core;
 /// <summary>
 /// Drag-to-tile: while a tiled window is dragged, shows where it would land; on release,
 /// puts it there. Dropping on the edge of a tile splits that tile on that side, dropping
-/// in the middle swaps with it (or joins it when it is a stack). Used both for Super+drag
-/// (mouse hook) and for ordinary title-bar drags (move/size events).
+/// in the middle stacks the two. Used for Super+drag (mouse hook), for ordinary title-bar
+/// drags (move/size events) and for dragging the tabs of a stack.
 /// </summary>
 public sealed class DragTileController
 {
@@ -54,9 +54,8 @@ public sealed class DragTileController
             if (!IsTiled(dragged, out _)) { _preview.Hide(); return; }
 
             var target = WorkspaceAt(x, y);
-            var hit = target == null ? null : _tilingEngine.HitTest(target, x, y, dragged);
-            if (hit is { } h)
-                _preview.Show(h.Preview);
+            if (target != null && _tilingEngine.PreviewDrop(target, x, y, dragged) is { } landing)
+                _preview.Show(landing.Area, landing.Stacks ? PreviewKind.Stack : PreviewKind.Place);
             else
                 _preview.Hide();
         }
@@ -67,6 +66,13 @@ public sealed class DragTileController
     }
 
     public void Cancel() => _preview.Hide();
+
+    /// <summary>A tab is dragged along its own strip: it takes the position under the pointer at once.</summary>
+    public void MoveTab(IntPtr dragged, int index)
+    {
+        _preview.Hide();
+        if (IsTiled(dragged, out var workspace)) _tilingEngine.MoveTab(workspace!, dragged, index);
+    }
 
     /// <summary>
     /// Finish a drag at this screen point. The dragged window is placed where the preview
@@ -97,18 +103,8 @@ public sealed class DragTileController
 
             if (target.TilingEnabled)
             {
-                if (landing is { } spot)
-                {
-                    // Enter the tree next to the tile under the pointer, then settle on the
-                    // requested side of it (a stack simply takes the window as a tab).
-                    target.Layout.Insert(dragged, spot.Window);
-                    if (spot.Zone != DropZone.Center)
-                        _tilingEngine.Drop(target, dragged, spot);
-                }
-                else
-                {
-                    _tilingEngine.SyncTree(target);
-                }
+                if (landing is { } spot) _tilingEngine.Drop(target, dragged, spot);
+                _tilingEngine.SyncTree(target); // places it beside the focused window if nothing was hit
             }
 
             _tilingEngine.TileWorkspace(source, animate: true);

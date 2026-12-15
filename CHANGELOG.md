@@ -7,6 +7,78 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-15
+
+The first stable release of CosmicWin. It contains everything from the three betas below;
+this section lists what is new since 2.0.0-beta.3.
+
+### Added
+
+- Arrows on the focused tile while the resize keys are held, like COSMIC: they mark the
+  edges that can move and point out for `Win+R`, in for `Win+Shift+R`. They look like
+  Windows' own flyouts, light or dark, tinted with the border colour.
+- Layouts survive quitting and updating: start CosmicWin again and the windows that are still
+  open go back to their places, sizes, stacks and floating state, on every virtual desktop.
+  It also works after a crash and when auto-tiling is switched off and on. After signing out or
+  restarting the PC the windows are new, so they are tiled afresh.
+- Auto-tiling can be switched on and off in the tray menu under Settings, for this workspace or
+  for all of them. The latter is stored as `auto_tiling` in the config file.
+- Tabs of a stack can be dragged: along the strip to reorder them, off the strip to move the
+  window to another tile, or onto the tabs of another stack to join it.
+- Tabs of a stack can be closed with their cross or the middle mouse button.
+- Dragging a tile's border or corner with the mouse now resizes it and its neighbours make
+  room. Before, the window snapped back to its old size.
+
+### Changed
+
+- Windows move the way they do in COSMIC, checked against its source code. A window and the
+  one it was opened beside stay a pair, so `Win+Shift+Down` turns just those two from side by
+  side into top and bottom. Before, the window got a strip below all the others. The rules
+  and the remaining differences are in `docs/COSMIC-TILING.md`.
+- Swapping is a hold, like COSMIC: keep `Win+X` down, pick the other window with the arrows
+  and let go. It also works across monitors.
+- Dropping a dragged window on the middle of another stacks the two instead of swapping them,
+  and dropping it close to the edge of a group puts it beside the whole group.
+- A minimized, floating or fullscreen window goes back to its old place and size,
+  also to its tab in a stack.
+- A window sent to the next monitor lands on the side it comes from.
+- While CosmicWin tiles, Windows no longer snaps windows dragged to the edge of the screen: its
+  preview covered CosmicWin's. Pausing or quitting switches it back on.
+- Moving tiles with the keyboard is animated when animations are on (tray menu, Settings).
+- Stack tabs look like part of Windows 11: program icon, light or dark, tinted with the border
+  colour, and a line under the front tab. Together they fill the whole width of the tile,
+  and the strip follows the monitor's scaling.
+- The tray menu has the look of Windows 11's menus, light or dark.
+- The drop preview looks like Windows' own snap preview, light or dark, tinted with the
+  border colour. It shows exactly the area the window will get, and an icon when it will
+  be stacked.
+- Shrinking with `Win+Shift+R` (and `cosmicwinctl dispatch shrink`) moves the border the way
+  the arrow points: Left now pulls the right border in, instead of pushing the left border
+  to the right.
+- Pressing or releasing `Shift` while `R` stays down switches between growing and shrinking.
+- `Win`+right-drag moves the tile border nearest the pointer, and the border follows the
+  pointer exactly instead of in steps.
+
+### Fixed
+
+- The highlighted tab changes at once when you click a tab or switch with the keyboard.
+- The drop preview did not show up when a window was dragged by its title bar without `Win`,
+  also with "Show window contents while dragging" switched off in Windows.
+  Pressing `Win` during such a drag no longer opens the Start menu.
+- Shortcuts kept working for only two seconds while `Win` stayed held; after that the
+  key went to the program in front and `Win` had to be pressed again.
+- The active-window border no longer covers context menus, popouts and dialogs.
+- Grabbing a window's border could be taken for moving the window, which then landed in
+  another tile. Clicking a title bar without dragging no longer counts as a drop either.
+- The pointer no longer stands still during `Win`+drag.
+- A `Win`+click could reach the program in front, which then selected things, started its own
+  drag or treated the button as held until another one was pressed. CosmicWin took too long
+  to answer Windows; it now answers at once and does the work afterwards.
+- Resizing only changes the windows that touch the border. Everything else stays in place.
+- Closing a window gives its space back to the window it was split from, and a new window
+  opens beside the one that had the focus instead of the largest one. Windows that have
+  nothing to do with the change keep their size.
+
 ## [2.0.0-beta.3] - 2026-12-14
 
 ### Added
@@ -122,7 +194,8 @@ that runs without administrator rights. It began as a fork of HyprWin by IIPikx.
   monitoring, the kernel driver dependency, the scheduled task and the old installer that
   added Windows Defender exclusions.
 
-[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.3...HEAD
+[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.3...v2.0.0
 [2.0.0-beta.3]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.2...v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.1...v2.0.0-beta.2
 [2.0.0-beta.1]: https://github.com/rdYards/CosmicWin/releases/tag/v2.0.0-beta.1

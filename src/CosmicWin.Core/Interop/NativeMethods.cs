@@ -115,6 +115,7 @@ public static class NativeMethods
     public const uint EVENT_SYSTEM_MOVESIZEEND  = 0x000B;
     public const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
     public const uint EVENT_SYSTEM_MINIMIZEEND   = 0x0017;
+    public const uint EVENT_SYSTEM_DESKTOPSWITCH = 0x0020; // lock screen, UAC prompt, Ctrl+Alt+Del
     public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
     public const uint EVENT_OBJECT_CLOAKED     = 0x8017; // e.g. its virtual desktop went out of view
     public const uint EVENT_OBJECT_UNCLOAKED   = 0x8018;
@@ -163,6 +164,12 @@ public static class NativeMethods
     public const uint SPI_GETFOREGROUNDLOCKTIMEOUT = 0x2000;
     public const uint SPI_SETFOREGROUNDLOCKTIMEOUT = 0x2001;
     public const uint SPIF_SENDCHANGE = 0x0002;
+    private const uint SPI_GETDRAGFULLWINDOWS = 0x0026;
+    private const uint SPI_GETDOCKMOVING = 0x0090;
+    private const uint SPI_SETDOCKMOVING = 0x0091;
+
+    public const int VK_LBUTTON = 0x01;
+    public const int VK_RBUTTON = 0x02;
 
     // SendInput constants
     public const uint INPUT_MOUSE = 0;
@@ -282,6 +289,12 @@ public static class NativeMethods
     // Key state
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
+
+    private const int SM_SWAPBUTTON = 23;
+
+    /// <summary>Is the button used for clicking held, also when left and right are swapped?</summary>
+    public static bool IsPrimaryButtonDown() =>
+        (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) != 0 ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
 
     [DllImport("user32.dll")]
     public static extern short GetKeyState(int nVirtKey);
@@ -548,6 +561,7 @@ public static class NativeMethods
     public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
 
     // GetWindow — used to get owner window
+    public const uint GW_HWNDNEXT = 2; // the window directly below in the z-order
     public const uint GW_OWNER = 4;
 
     /// <summary>Gets the owner window of the specified window.</summary>
@@ -728,6 +742,88 @@ public static class NativeMethods
     /// <summary>Put back the timeout <see cref="DisableForegroundLockTimeout"/> replaced.</summary>
     public static bool RestoreForegroundLockTimeout(uint milliseconds) =>
         SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, new IntPtr(milliseconds), SPIF_SENDCHANGE);
+
+    /// <summary>
+    /// "Show window contents while dragging". When off, a dragged or resized window stays
+    /// where it is, with only a frame following the pointer, until the user lets go.
+    /// </summary>
+    public static bool? GetDragFullWindows()
+    {
+        uint on = 0;
+        return SystemParametersInfo(SPI_GETDRAGFULLWINDOWS, 0, ref on, 0) ? on != 0 : null;
+    }
+
+    private const uint WM_GETICON = 0x007F;
+    private const uint SMTO_ABORTIFHUNG = 0x0002;
+    private const int GCLP_HICON = -14;
+    private const int GCLP_HICONSM = -34;
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam,
+        uint flags, uint timeoutMs, out IntPtr result);
+
+    [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")]
+    private static extern IntPtr GetClassLongPtr(IntPtr hWnd, int index);
+
+    /// <summary>
+    /// The icon a window shows in its title bar, or zero. It belongs to that window: do not
+    /// destroy it. A program that does not answer within 50 ms is not waited for.
+    /// </summary>
+    public static IntPtr GetWindowIcon(IntPtr hwnd)
+    {
+        foreach (int size in new[] { 1, 2 }) // ICON_BIG scales down well, ICON_SMALL2 always answers
+            if (SendMessageTimeout(hwnd, WM_GETICON, size, IntPtr.Zero, SMTO_ABORTIFHUNG, 50, out var icon) != IntPtr.Zero
+                && icon != IntPtr.Zero) return icon;
+        var ofClass = GetClassLongPtr(hwnd, GCLP_HICON);
+        return ofClass != IntPtr.Zero ? ofClass : GetClassLongPtr(hwnd, GCLP_HICONSM);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CURSORINFO
+    {
+        public int cbSize;
+        public int flags;
+        public IntPtr hCursor;
+        public POINT ptScreenPos;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorInfo(ref CURSORINFO info);
+
+    [DllImport("user32.dll", EntryPoint = "LoadCursorW")]
+    private static extern IntPtr LoadCursor(IntPtr instance, IntPtr name);
+
+    /// <summary>Is the pointer one of the double arrows Windows shows while a border is dragged?</summary>
+    public static bool IsResizeCursor()
+    {
+        var info = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
+        if (!GetCursorInfo(ref info) || info.hCursor == IntPtr.Zero) return false;
+        for (int id = 32642; id <= 32645; id++) // IDC_SIZENWSE, IDC_SIZENESW, IDC_SIZEWE, IDC_SIZENS
+            if (LoadCursor(IntPtr.Zero, id) == info.hCursor) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether Windows snaps a window that is dragged to the edge of the screen. Null when
+    /// it does not say.
+    /// </summary>
+    public static bool? GetDragSnapping()
+    {
+        uint on = 0;
+        return SystemParametersInfo(SPI_GETDOCKMOVING, 0, ref on, 0) ? on != 0 : null;
+    }
+
+    /// <summary>
+    /// Switch that on or off until the user signs out; never written to the registry.
+    /// The value goes into both parameters because Microsoft's documentation and headers do
+    /// not agree on which one counts; the result is read back.
+    /// </summary>
+    public static bool SetDragSnapping(bool on)
+    {
+        SystemParametersInfo(SPI_SETDOCKMOVING, on ? 1u : 0u, new IntPtr(on ? 1 : 0), 0);
+        return GetDragSnapping() == on;
+    }
 
     /// <summary>
     /// Returns the process image name (without path or extension) for a given PID.

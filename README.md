@@ -22,15 +22,18 @@ the COSMIC desktop.
   Tiles live in a tree of rows and columns that can hold any number of windows, with
   configurable gaps. Tiling can be switched off per workspace, and single windows can float.
 - **Resizing**: hold `SUPER+R` and press an arrow to grow the focused window on that side,
-  `SUPER+SHIFT+R` to shrink it, or `SUPER`+right-drag a tile border.
+  `SUPER+SHIFT+R` to shrink it from the opposite side; arrows show which edges can move. Or drag a tile's border
+  with the mouse.
 - **Stacks**: turn a tile into a stack and the windows in it share the space, with a tab
   strip on top. New windows opened while a stack is focused join it as tabs.
-- **Tree-aware move**: moving a window trades places with its neighbour, joins the
-  neighbouring stack or group, steps out of its own group, and at the edge of the screen
-  continues onto the next monitor.
+  Drag a tab along the strip to reorder it, or off the strip to move that window elsewhere.
+- **Tree-aware move**: a window and the one it was opened beside form a pair. Moving along
+  the pair trades places, moving across it turns side by side into top and bottom, and moving
+  on joins the next stack or group and finally the next monitor. The rules are COSMIC's, see
+  [docs/COSMIC-TILING.md](docs/COSMIC-TILING.md).
 - **Drag-to-tile**: drag a window by its title bar (or `SUPER`+drag anywhere on it) over
   another tile. A translucent preview shows where it will land: an edge splits that tile on
-  that side, the middle swaps the two or adds the window to a stack.
+  that side, the middle stacks the two, and the edge of a group puts it beside the whole group.
 - **Workspaces based on Windows desktops**: the virtual desktops in Task View. Each one
   keeps its own layout per monitor, and CosmicWin follows whatever Windows does with them
   (`Win+Ctrl+←/→`, `Win+Tab`, touchpad gestures). `SUPER`+number jumps straight to a
@@ -48,7 +51,7 @@ Start, and any `Win+key` shortcut CosmicWin does not use (`Win+E`, `Win+V`, `Win
 
 Right-click the tray icon to pause tiling, start at logon or quit. Start at logon stays set
 if you move the program's folder. The **Settings** submenu
-covers tiling on the current workspace, gap size, animations, what `Win+number` does and
+covers auto-tiling (this workspace or all), gap size, animations, what `Win+number` does and
 which key resizes. Each click changes one value in the config file and keeps your comments.
 Everything else is set in the file.
 
@@ -62,7 +65,7 @@ to give the combination back to Windows.
 | `SUPER + ←/→/↑/↓` | Focus window in direction |
 | `SUPER + SHIFT + ←/→/↑/↓` | Move window through the tiles, then to the next monitor |
 | hold `SUPER + R`, press `←/→/↑/↓` | Grow the focused window on that side |
-| hold `SUPER + SHIFT + R`, press `←/→/↑/↓` | Shrink the focused window on that side |
+| hold `SUPER + SHIFT + R`, press `←/→/↑/↓` | Shrink the focused window: the opposite border moves the way the arrow points |
 | `SUPER + Q` | Close window |
 | `SUPER + T` | Toggle floating |
 | `SUPER + F` | Toggle fullscreen |
@@ -72,13 +75,13 @@ to give the combination back to Windows.
 | `SUPER + Y` | Auto-tiling on/off for the current workspace |
 | `SUPER + O` | Flip the focused group between side by side and top to bottom |
 | `SUPER + S` | Make the focused tile a stack / dissolve the stack |
-| `SUPER + X` | Swap: press on one window, then on another, and they trade places |
+| hold `SUPER + X`, press `←/→/↑/↓` | Swap: pick another window with the arrows; on release the two trade places |
 | `` SUPER + ` `` | Toggle scratchpad |
 | `SUPER + ALT + S` | Move window to scratchpad |
 | `SUPER + M` / `SUPER + SHIFT + M` | Minimize window / restore minimized |
 | `SUPER + RETURN` | Launch terminal |
 | `SUPER + drag (left button)` | Drag-to-tile without aiming for the title bar |
-| `SUPER + drag (right button)` | Resize the tile under the pointer |
+| `SUPER + drag (right button)` | Resize the tile under the pointer from its nearest border |
 | `CTRL + ALT + SHIFT + Q` | **Panic key**: quit and put every window back |
 
 In a stack, `SUPER + ←/→` walks the tabs before leaving the stack, and

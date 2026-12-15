@@ -28,6 +28,7 @@ public class InvariantTests
         var tree = new LayoutTree();
         tree.Calculate(area, gap, stackHeader: 28);
         var model = new List<nint>();
+        var left = new List<nint>();
         nint next = 1;
 
         for (int step = 0; step < 400; step++)
@@ -51,8 +52,16 @@ public class InvariantTests
                 {
                     nint w = Pick();
                     what = $"Remove({w})";
-                    Assert.True(tree.Remove(w));
+                    Assert.True(rng.Next(2) == 0 ? tree.Remove(w) : tree.SetAside(w));
                     model.Remove(w);
+                    left.Add(w);
+                }
+                else if (op < 40 && left.Count > 0 && model.Count < MaxWindows)
+                {
+                    nint w = left[rng.Next(left.Count)];
+                    what = $"Restore({w})";
+                    if (tree.Restore(w)) model.Add(w);
+                    left.Remove(w);
                 }
                 else if (op < 58)
                 {
@@ -63,7 +72,14 @@ public class InvariantTests
                 else if (op < 66)
                 {
                     nint w = Pick(); var d = Dir();
-                    if (rng.Next(3) == 0)
+                    int how = rng.Next(4);
+                    if (how == 0)
+                    {
+                        int px = rng.Next(-300, 301);
+                        what = $"MoveEdge({w}, {d}, {px})";
+                        tree.MoveEdge(w, d, px);
+                    }
+                    else if (how == 1)
                     {
                         what = $"Resize({w}, {d})";
                         tree.Resize(w, d);
@@ -112,7 +128,8 @@ public class InvariantTests
                     {
                         Assert.True(area.Contains(h.Preview));
                         what += $" -> Drop on {h.Window} {h.Zone}";
-                        tree.Drop(dragged, h.Window, h.Zone);
+                        Assert.True(tree.Drop(dragged, h.Window, h.Zone, h.Levels));
+                        Assert.Equal(h.Preview, tree.FindTile(dragged)!.Rect); // the preview told the truth
                     }
                 }
                 else
@@ -174,5 +191,59 @@ public class InvariantTests
             _ => area.Bottom - r.Bottom,
         };
         Assert.True(edge == 0, $"seed {seed}: {window} stopped {edge}px short of the {direction} edge in {LayoutRenderer.ToText(tree)} (from {start})");
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Opening_and_closing_a_window_puts_every_size_back(int seed)
+    {
+        var rng = new Random(seed);
+        var tree = new LayoutTree();
+        tree.Calculate(new Rect(0, 0, 2560, 1440), gap: seed % 3 * 4, stackHeader: 28);
+        for (nint w = 1; w <= 2 + seed % 6; w++) tree.Insert(w, rng.Next(1, (int)w + 1));
+
+        for (int step = 0; step < 100; step++)
+        {
+            var windows = tree.Windows.ToList();
+            nint Pick() => windows[rng.Next(windows.Count)];
+            switch (rng.Next(4))
+            {
+                case 0: tree.Move(Pick(), (Direction)rng.Next(4)); break;
+                case 1: tree.MoveEdge(Pick(), (Direction)rng.Next(4), rng.Next(-200, 201)); break;
+                case 2: tree.ToggleOrientation(Pick()); break;
+                default: tree.Drop(Pick(), Pick(), (DropZone)rng.Next(5)); break;
+            }
+
+            string start = LayoutRenderer.ToText(tree);
+            var sizes = windows.ToDictionary(w => w, w => tree.FindTile(w)!.Rect);
+            nint focused = Pick();
+            tree.Insert(99, focused);
+            foreach (var w in windows.Where(w => w != focused)) Same(w, "opening");
+            tree.Remove(99);
+            foreach (var w in windows) Same(w, "closing");
+
+            tree.SetAside(focused);
+            if (windows.Count > 1)
+            {
+                Assert.True(tree.Restore(focused), $"seed {seed}, step {step}: {focused} found no way back to {start}");
+                foreach (var w in windows) Same(w, "floating and tiling");
+            }
+            else tree.Insert(focused);
+            TreeAssert.WellFormed(tree);
+
+            var loaded = new LayoutTree();
+            loaded.Calculate(new Rect(0, 0, 2560, 1440), gap: seed % 3 * 4, stackHeader: 28);
+            Assert.True(loaded.Load(tree.Save()));
+            TreeAssert.WellFormed(loaded);
+            Assert.Equal(LayoutRenderer.ToText(tree), LayoutRenderer.ToText(loaded));
+            foreach (var t in tree.Tiles) Assert.Equal(t.Rect, loaded.FindTile(t.Active)!.Rect);
+
+            void Same(nint w, string when)
+            {
+                var (was, now) = (sizes[w], tree.FindTile(w)!.Rect);
+                int off = new[] { was.Left - now.Left, was.Top - now.Top, was.Right - now.Right, was.Bottom - now.Bottom }.Max(Math.Abs);
+                Assert.True(off <= 1, $"seed {seed}, step {step}: {when} beside {focused} changed {w} from {was} to {now} in {start}");
+            }
+        }
     }
 }

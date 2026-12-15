@@ -22,8 +22,18 @@ public sealed class KeyboardHook : IDisposable
     private bool _ctrlDown;
     private bool _altDown;
 
-    // Win key staleness detection — prevents _winDown getting stuck in VM/RDP
-    private long _lastWinEventTick;
+    // A held key goes silent as soon as another one is pressed (Windows only repeats the last
+    // key), so silence alone says little. Lost key-ups are caught where they happen, see
+    // ResetHeldKeys; this long wait is the backstop for VM and remote desktop clients.
+    private const long StaleAfterMs = 30_000;
+    private long _lastKeyTick;
+
+    // Win+L was pressed: the key-ups go to the lock screen, so the first pause is the lock.
+    private const long StaleAfterLockMs = 1_000;
+    private bool _lockRequested;
+
+    private IntPtr _desktopSwitchHook;
+    private NativeMethods.WinEventDelegate? _desktopSwitchCallback; // prevent GC collection
 
     // Registered keybind actions: (Modifiers, VKey) -> Action
     private readonly Dictionary<(KeybindParser.Modifiers, int), Action> _keybindActions = new();
@@ -39,7 +49,16 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>
     /// When false the hook lets every key through untouched (tray menu "Pause tiling").
     /// </summary>
-    public volatile bool Enabled = true;
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            _enabled = value;
+            if (!value) ResetHeldKeys();
+        }
+    }
+    private volatile bool _enabled = true;
 
     /// <summary>
     /// True while the Win key is physically held. The hook holds the real key-down back
@@ -70,7 +89,7 @@ public sealed class KeyboardHook : IDisposable
 
     // Hold modes: while the trigger combo's key stays physically down, a second set of keys
     // runs the mode's actions (hold Super+R and press arrows to resize).
-    private sealed record HoldMode(IReadOnlyDictionary<int, Action> Keys);
+    private sealed record HoldMode(IReadOnlyDictionary<int, Action> Keys, Action? OnStart, Action? OnEnd);
     private readonly Dictionary<(KeybindParser.Modifiers, int), HoldMode> _holdModes = new();
     private HoldMode? _activeMode;
     private int _activeModeVk;
@@ -114,7 +133,45 @@ public sealed class KeyboardHook : IDisposable
         NativeMethods.keybd_event((byte)NativeMethods.VK_LWIN, 0, NativeMethods.KEYEVENTF_EXTENDEDKEY | NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
         NativeMethods.keybd_event((byte)NativeMethods.VK_RWIN, 0, NativeMethods.KEYEVENTF_EXTENDEDKEY | NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
 
+        // The lock screen, UAC prompts and Ctrl+Alt+Del run on a desktop of their own, where
+        // this hook sees nothing: whatever is released there would stay "held" for ever.
+        _desktopSwitchCallback = (_, _, _, _, _, _, _) => ResetHeldKeys();
+        _desktopSwitchHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_SYSTEM_DESKTOPSWITCH, NativeMethods.EVENT_SYSTEM_DESKTOPSWITCH,
+            IntPtr.Zero, _desktopSwitchCallback, 0, 0, NativeMethods.WINEVENT_OUTOFCONTEXT);
+        if (_desktopSwitchHook == IntPtr.Zero)
+            Logger.Instance.Warn("Desktop switch hook not installed; Win may seem held for a moment after unlocking");
+
         Logger.Instance.Info("Low-level keyboard hook installed");
+    }
+
+    /// <summary>
+    /// Forget every held key. For the moments when key-ups can get lost because Windows
+    /// stops showing this hook the keyboard: another desktop (lock, UAC), an elevated window
+    /// in front, or the hook being paused.
+    /// </summary>
+    public void ResetHeldKeys()
+    {
+        if (_winDown) Logger.Instance.Debug("Held keys reset while Win was down");
+        _winDown = _shiftDown = _ctrlDown = _altDown = false;
+        _lockRequested = false;
+        _heldCombos.Clear();
+        EndHoldMode();
+    }
+
+    private void StartHoldMode(HoldMode mode, int triggerVk)
+    {
+        _activeMode = mode;
+        _activeModeVk = triggerVk;
+        if (mode.OnStart != null) System.Windows.Application.Current?.Dispatcher.BeginInvoke(mode.OnStart);
+    }
+
+    /// <summary>The one way out of a hold mode, so its OnEnd always runs.</summary>
+    private void EndHoldMode()
+    {
+        if (_activeMode is not { } mode) return;
+        _activeMode = null;
+        if (mode.OnEnd != null) System.Windows.Application.Current?.Dispatcher.BeginInvoke(mode.OnEnd);
     }
 
     /// <summary>"d.FocusLeft" → "FocusLeft", "() => d.SwitchToWorkspace(0)" → "SwitchToWorkspace(0)".</summary>
@@ -213,9 +270,11 @@ public sealed class KeyboardHook : IDisposable
     /// each key in <paramref name="keys"/> (virtual key → action) runs its action, again
     /// and again while that key is held. The trigger combo itself does nothing and is kept
     /// from Windows; the mode ends when the trigger key or the Win key is released.
+    /// <paramref name="onStart"/> and <paramref name="onEnd"/> run when the mode begins and ends.
     /// An empty <paramref name="keybindStr"/> registers nothing, so the combo stays with Windows.
     /// </summary>
-    public void RegisterHoldMode(string keybindStr, string modeName, IReadOnlyDictionary<int, Action> keys)
+    public void RegisterHoldMode(string keybindStr, string modeName, IReadOnlyDictionary<int, Action> keys,
+        Action? onStart = null, Action? onEnd = null)
     {
         if (string.IsNullOrWhiteSpace(keybindStr)) return;
 
@@ -237,7 +296,7 @@ public sealed class KeyboardHook : IDisposable
         foreach (var (vk, action) in keys)
             traced[vk] = Traced($"{keybindStr} (held) + key 0x{vk:X2}", modeName, action);
 
-        _holdModes[key] = new HoldMode(traced);
+        _holdModes[key] = new HoldMode(traced, onStart, onEnd);
         Logger.Instance.Debug($"Registered hold keybind: {keybindStr} → {modeName}");
     }
 
@@ -252,7 +311,7 @@ public sealed class KeyboardHook : IDisposable
         _repeatableKeys.Clear();
         _lastRepeatTick.Clear();
         _holdModes.Clear();
-        _activeMode = null;
+        EndHoldMode();
         Logger.Instance.Debug("Cleared all keybind registrations");
     }
 
@@ -303,22 +362,30 @@ public sealed class KeyboardHook : IDisposable
                 bool isKeyDown = msg is NativeMethods.WM_KEYDOWN or NativeMethods.WM_SYSKEYDOWN;
                 bool isKeyUp = msg is NativeMethods.WM_KEYUP or NativeMethods.WM_SYSKEYUP;
 
+                // Backstop for a Win key-up that never arrived (see StaleAfterMs)
+                long idle = Environment.TickCount64 - _lastKeyTick;
+                _lastKeyTick = Environment.TickCount64;
+                if (_winDown && idle > (_lockRequested ? StaleAfterLockMs : StaleAfterMs))
+                    ResetHeldKeys();
+
                 // ── Track modifier state ──
                 if (vk is NativeMethods.VK_LWIN or NativeMethods.VK_RWIN)
                 {
-                    _lastWinEventTick = Environment.TickCount64;
                     if (isKeyDown)
                     {
-                        if (!_winDown) _winChordUsed = false; // fresh press (ignore auto-repeat)
+                        // Fresh press (ignore auto-repeat). Pressed while dragging something
+                        // with the mouse it is no tap, and must not open the Start menu.
+                        if (!_winDown) _winChordUsed = IsMouseButtonDown();
                         _winDown = true;
                         return (IntPtr)1; // Hold the Win key back until we know how it is used
                     }
                     else if (isKeyUp)
                     {
-                        bool wasTap = _winDown && !_winChordUsed;
+                        bool wasTap = _winDown && !_winChordUsed && !IsMouseButtonDown();
                         _winDown = false;
+                        _lockRequested = false;
                         _heldCombos.Clear(); // All Super+X combos are now invalid
-                        _activeMode = null;
+                        EndHoldMode();
                         if (wasTap) InjectWinTap(vk); // plain tap: let Windows open the Start menu
                         return (IntPtr)1;
                     }
@@ -337,18 +404,19 @@ public sealed class KeyboardHook : IDisposable
                     _altDown = isKeyDown;
                 }
 
+                // Adding or releasing Shift while the trigger key stays down goes straight to
+                // the other mode (Super+R to Super+Shift+R and back) when there is one.
+                if (_activeMode != null && IsModifierKey(vk)
+                    && _holdModes.TryGetValue((GetCurrentModifiers(), _activeModeVk), out var other)
+                    && !ReferenceEquals(other, _activeMode))
+                {
+                    EndHoldMode();
+                    StartHoldMode(other, _activeModeVk);
+                }
+
                 // ── Process key-down events for actions ──
                 if (isKeyDown && !IsModifierKey(vk))
                 {
-                    // Guard: reset stale Win key state (handles lost key-up in VM/RDP)
-                    if (_winDown && (Environment.TickCount64 - _lastWinEventTick) > 2000)
-                    {
-                        Logger.Instance.Debug("Stale Win key state detected (>2s since last Win event), resetting");
-                        _winDown = false;
-                        _heldCombos.Clear();
-                        _activeMode = null;
-                    }
-
                     var currentMods = GetCurrentModifiers();
                     var comboKey = (currentMods, vk);
                     if (_winDown) _winChordUsed = true;
@@ -367,6 +435,7 @@ public sealed class KeyboardHook : IDisposable
                             if (!_lastRepeatTick.TryGetValue(throttleKey, out long last) || (now - last) >= RepeatIntervalMs)
                             {
                                 _lastRepeatTick[throttleKey] = now;
+                                NativeMethods.AllowSetForegroundWindow(NativeMethods.ASFW_ANY); // as below
                                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(modeAction);
                             }
                             return (IntPtr)1;
@@ -374,8 +443,7 @@ public sealed class KeyboardHook : IDisposable
                     }
                     else if (_holdModes.TryGetValue(comboKey, out var mode))
                     {
-                        _activeMode = mode;
-                        _activeModeVk = vk;
+                        StartHoldMode(mode, vk);
                         return (IntPtr)1; // the trigger does nothing by itself and never reaches Windows
                     }
 
@@ -430,7 +498,10 @@ public sealed class KeyboardHook : IDisposable
                             // Win+L is handled by Windows itself and ignores injected input,
                             // so lock directly to be certain it always works.
                             if (vk == 'L' && currentMods == KeybindParser.Modifiers.Super)
+                            {
                                 NativeMethods.LockWorkStation();
+                                _lockRequested = true;
+                            }
                             else
                                 InjectWinCombo(vk, currentMods);
                         }
@@ -445,7 +516,7 @@ public sealed class KeyboardHook : IDisposable
                 // removal would miss the stale entry and the combo would stop firing forever.
                 if (isKeyUp && !IsModifierKey(vk))
                 {
-                    if (_activeMode != null && vk == _activeModeVk) _activeMode = null;
+                    if (_activeMode != null && vk == _activeModeVk) EndHoldMode();
                     _heldCombos.RemoveWhere(k => k.Item2 == vk);
                     // Clear repeat throttle so next press fires immediately
                     var repeatKeys = _lastRepeatTick.Keys.Where(k => k.Item2 == vk).ToList();
@@ -523,6 +594,10 @@ public sealed class KeyboardHook : IDisposable
         return mods;
     }
 
+    private static bool IsMouseButtonDown() =>
+        (NativeMethods.GetAsyncKeyState(NativeMethods.VK_LBUTTON) & 0x8000) != 0
+        || (NativeMethods.GetAsyncKeyState(NativeMethods.VK_RBUTTON) & 0x8000) != 0;
+
     private static bool IsModifierKey(int vk)
     {
         return vk is NativeMethods.VK_LWIN or NativeMethods.VK_RWIN
@@ -535,6 +610,12 @@ public sealed class KeyboardHook : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+
+        if (_desktopSwitchHook != IntPtr.Zero)
+        {
+            NativeMethods.UnhookWinEvent(_desktopSwitchHook);
+            _desktopSwitchHook = IntPtr.Zero;
+        }
 
         if (_hookId != IntPtr.Zero)
         {

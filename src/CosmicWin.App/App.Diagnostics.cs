@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using CosmicWin.Core;
 using CosmicWin.Core.Configuration;
+using CosmicWin.Core.Interop;
 
 namespace CosmicWin.App;
 
@@ -102,6 +103,7 @@ public partial class App
             text.AppendLine($"Instance       {Environment.GetEnvironmentVariable("COSMICWIN_INSTANCE") ?? "(default)"}");
             text.AppendLine($"Running since  {Process.GetCurrentProcess().StartTime:yyyy-MM-dd HH:mm:ss}");
             text.AppendLine($"Remote session {SessionHelper.IsRemoteSession()}");
+            text.AppendLine($"Window contents while dragging {NativeMethods.GetDragFullWindows()?.ToString() ?? "unknown"}");
             text.AppendLine($"Admin policy   {AdminPolicy.Describe()}");
             text.AppendLine($"Culture        {System.Globalization.CultureInfo.CurrentCulture.Name}, UI {System.Globalization.CultureInfo.CurrentUICulture.Name}");
             string? unclean = _previousUncleanSession ?? (_sessionMarkerPath == null ? SessionMarker.Peek(MarkerPath) : null);

@@ -55,12 +55,12 @@ move_to_special_workspace = "SUPER+ALT+S"   # Move focused window to scratchpad
 toggle_tiling      = "SUPER+Y"         # Auto-tiling on/off for the current workspace
 toggle_orientation = "SUPER+O"         # Flip the focused group: side by side <-> top to bottom
 toggle_stack       = "SUPER+S"         # Make the focused tile a stack (tabs) / dissolve it
-swap_window        = "SUPER+X"         # Mark a window; press again on another to swap the two
+swap_window        = "SUPER+X"         # Hold, pick another window with the arrows, release to swap
 # Resizing is a hold: keep the keys down and press an arrow (hold the arrow to keep going).
 # While bound, Win+R (Run) and Win+Shift+R do not reach Windows; Run is still in the
 # right-click menu of the Start button. "SUPER+Z" / "SUPER+SHIFT+Z" keeps Win+R for Run.
 resize_outward     = "SUPER+R"         # + arrow: grow the focused window on that side
-resize_inward      = "SUPER+SHIFT+R"   # + arrow: shrink the focused window on that side
+resize_inward      = "SUPER+SHIFT+R"   # + arrow: shrink it, the opposite border moves that way
 # COSMIC also offers SUPER+H/J/K/L for focus. Windows reserves Win+L (lock) and does not
 # let any program take it over, so only the arrow keys are bound by default.
 
@@ -105,11 +105,12 @@ popin_percent     = 80            # Start scale for popin style (0-100)
 
 # ─────────────────────── Layout ───────────────────────
 [layout]
+auto_tiling  = true # Tile windows on every workspace; SUPER+Y switches a single one
 gaps_inner   = 4    # Pixels between adjacent windows
 gaps_outer   = 0    # Pixels from screen edges
 border_size  = 2    # Active/inactive border thickness
 rounding     = 8    # Corner radius in pixels
-stack_tab_height = 28 # Height in pixels of the tab strip above a stack
+stack_tab_height = 28 # Height of the tab strip above a stack, in pixels at 100% scaling
 
 # ─────────────────────── Theme ───────────────────────
 # Colors in hex format. Catppuccin Mocha palette by default.

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using CosmicWin.Core.Interop;
+using CosmicWin.Layout;
 
 namespace CosmicWin.Core;
 
@@ -22,13 +23,34 @@ public sealed class MouseHook : IDisposable
     private NativeMethods.LowLevelMouseProc? _hookProc;
     private bool _disposed;
 
-    private enum MouseAction { None, Dragging, Resizing }
-    private MouseAction _currentAction = MouseAction.None;
-    private IntPtr _draggedHwnd = IntPtr.Zero;
-    private NativeMethods.POINT _startMousePos;
-    private NativeMethods.RECT _startWindowBounds;
-    private ManagedWindow? _draggedWindow;
-    private Workspace? _draggedWorkspace;
+    private enum MouseAction { Drag, Resize }
+
+    /// <summary>One press-move-release. Each has its own state, so a quick next press cannot disturb the last one.</summary>
+    private sealed class Gesture
+    {
+        public required MouseAction Action;
+        public required ManagedWindow Window;
+        public required Workspace? Workspace;
+        public required NativeMethods.POINT StartPoint;
+        public required NativeMethods.RECT StartBounds;
+        /// <summary>When resizing a tile: the edges that follow the pointer and where they started.</summary>
+        public List<(Direction Edge, int Start)> Edges = new();
+        public bool Moved;
+    }
+
+    /// <summary>A click with a slightly unsteady hand is not a drag.</summary>
+    private const int ClickTolerance = 4;
+
+    private Gesture? _gesture;
+
+    /// <summary>
+    /// Set while a window is dragged by its title bar: runs after each pointer move, so
+    /// the preview follows the pointer even when the window itself does not.
+    /// </summary>
+    public Action? PointerFollower { get; set; }
+
+    private NativeMethods.POINT _latestPoint;
+    private bool _moveQueued;
 
     public MouseHook(
         WindowTracker windowTracker,
@@ -75,15 +97,9 @@ public sealed class MouseHook : IDisposable
         {
             NativeMethods.UnhookWindowsHookEx(_hookId);
             _hookId = IntPtr.Zero;
+            Abandon();
             Logger.Instance.Info("Mouse hook uninstalled");
         }
-    }
-
-    /// <summary>A Super+mouse action started: releasing Win must not open the Start menu.</summary>
-    private static bool NoteSuper()
-    {
-        KeyboardHook.NoteSuperUsed();
-        return true;
     }
 
     private static bool IsSuperDown()
@@ -119,8 +135,11 @@ public sealed class MouseHook : IDisposable
             int msg = wParam.ToInt32();
             var mouseInfo = Marshal.PtrToStructure<NativeMethods.MSLLHOOKSTRUCT>(lParam);
 
+            if (msg == NativeMethods.WM_MOUSEMOVE && _gesture == null && PointerFollower != null)
+                QueueMove(mouseInfo.pt);
+
             // Fast path: if no action is in progress and SUPER is not down, pass immediately
-            if (_currentAction == MouseAction.None && !IsSuperDown())
+            if (_gesture == null && !IsSuperDown())
             {
                 return NativeMethods.CallNextHookEx(_hookId, nCode, wParam, lParam);
             }
@@ -128,48 +147,43 @@ public sealed class MouseHook : IDisposable
             switch (msg)
             {
                 case NativeMethods.WM_LBUTTONDOWN:
-                    if (IsSuperDown() && StartDrag(mouseInfo.pt) && NoteSuper())
-                        return (IntPtr)1; // swallow click
-                    break;
-
                 case NativeMethods.WM_RBUTTONDOWN:
-                    if (IsSuperDown() && StartResize(mouseInfo.pt) && NoteSuper())
+                    var wanted = msg == NativeMethods.WM_LBUTTONDOWN ? MouseAction.Drag : MouseAction.Resize;
+                    // The same button again: its release was lost (lock screen, UAC prompt).
+                    if (_gesture?.Action == wanted) Abandon();
+                    if (_gesture == null && IsSuperDown() && Start(wanted, mouseInfo.pt))
+                    {
+                        KeyboardHook.NoteSuperUsed(); // releasing Win must not open the Start menu
                         return (IntPtr)1; // swallow click
+                    }
                     break;
 
                 case NativeMethods.WM_MOUSEMOVE:
-                    if (_currentAction == MouseAction.Dragging)
-                    {
-                        OnMouseMoveDrag(mouseInfo.pt);
-                        return (IntPtr)1;
-                    }
-                    else if (_currentAction == MouseAction.Resizing)
-                    {
-                        OnMouseMoveResize(mouseInfo.pt);
-                        return (IntPtr)1;
-                    }
-                    break;
+                    if (_gesture != null) QueueMove(mouseInfo.pt);
+                    break; // never swallow a move: that would hold the pointer in place
 
-                case NativeMethods.WM_LBUTTONUP:
-                    if (_currentAction == MouseAction.Dragging)
-                    {
-                        EndDrag(mouseInfo.pt);
-                        return (IntPtr)1;
-                    }
-                    break;
-
-                case NativeMethods.WM_RBUTTONUP:
-                    if (_currentAction == MouseAction.Resizing)
-                    {
-                        EndResize(mouseInfo.pt);
-                        return (IntPtr)1;
-                    }
-                    break;
+                case NativeMethods.WM_LBUTTONUP when _gesture?.Action == MouseAction.Drag:
+                case NativeMethods.WM_RBUTTONUP when _gesture?.Action == MouseAction.Resize:
+                    Finish(mouseInfo.pt);
+                    return (IntPtr)1; // the press was swallowed, so the release must be too
             }
         }
 
         return NativeMethods.CallNextHookEx(_hookId, nCode, wParam, lParam);
     }
+
+    /// <summary>
+    /// Run something right after the hook has answered. Windows waits about 300 ms for a
+    /// hook and then hands the click to the program anyway; swallowing only the release
+    /// after that leaves the program with a button that is held for ever. So the callback
+    /// itself never focuses, moves or tiles a window.
+    /// </summary>
+    private static void AfterHook(Action action) =>
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            try { action(); }
+            catch (Exception ex) { Logger.Instance.Error("Error in Win+mouse action", ex); }
+        });
 
     private IntPtr GetTargetWindow(NativeMethods.POINT pt)
     {
@@ -183,138 +197,116 @@ public sealed class MouseHook : IDisposable
         return mw != null ? rootHwnd : IntPtr.Zero;
     }
 
-    private bool StartDrag(NativeMethods.POINT pt)
+    private bool Start(MouseAction action, NativeMethods.POINT pt)
     {
         var hwnd = GetTargetWindow(pt);
-        if (hwnd == IntPtr.Zero) return false;
+        if (hwnd == IntPtr.Zero || _windowTracker.GetWindow(hwnd) is not { } window) return false;
 
-        _draggedHwnd = hwnd;
-        _draggedWindow = _windowTracker.GetWindow(hwnd);
-        _draggedWorkspace = _workspaceManager.FindWorkspaceForWindow(hwnd);
-        _startMousePos = pt;
+        NativeMethods.GetWindowRect(hwnd, out var bounds);
+        var gesture = new Gesture
+        {
+            Action = action,
+            Window = window,
+            Workspace = _workspaceManager.FindWorkspaceForWindow(hwnd),
+            StartPoint = pt,
+            StartBounds = bounds,
+        };
+        if (action == MouseAction.Resize) PickResizeEdges(gesture);
+        _gesture = gesture;
 
-        NativeMethods.GetWindowRect(hwnd, out _startWindowBounds);
-        _currentAction = MouseAction.Dragging;
-
-        NativeMethods.ForceForegroundWindow(hwnd);
-        _workspaceManager.UpdateFocus(hwnd);
-
-        Logger.Instance.Debug($"Started mouse drag for window {hwnd}");
+        AfterHook(() =>
+        {
+            NativeMethods.ForceForegroundWindow(hwnd);
+            _workspaceManager.UpdateFocus(hwnd);
+            Logger.Instance.Debug($"Started mouse {action} for window {hwnd}");
+        });
         return true;
     }
 
-    private void OnMouseMoveDrag(NativeMethods.POINT pt)
+    /// <summary>Note where the pointer is; the window follows once, with the latest position.</summary>
+    private void QueueMove(NativeMethods.POINT pt)
     {
-        if (_draggedHwnd == IntPtr.Zero || _draggedWindow == null) return;
-
-        int dx = pt.X - _startMousePos.X;
-        int dy = pt.Y - _startMousePos.Y;
-
-        if (_draggedWindow.IsFloating)
+        _latestPoint = pt;
+        if (_moveQueued) return;
+        _moveQueued = true;
+        AfterHook(() =>
         {
-            int newX = _startWindowBounds.Left + dx;
-            int newY = _startWindowBounds.Top + dy;
-            NativeMethods.SetWindowPos(_draggedHwnd, IntPtr.Zero,
-                newX, newY, _startWindowBounds.Width, _startWindowBounds.Height,
-                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_DEFERERASE);
+            _moveQueued = false;
+            if (_gesture is { } gesture) Follow(gesture, _latestPoint);
+            else PointerFollower?.Invoke();
+        });
+    }
+
+    /// <summary>The button was released: carry out what the gesture asked for.</summary>
+    private void Finish(NativeMethods.POINT pt)
+    {
+        if (_gesture is not { } gesture) return;
+        _gesture = null;
+        AfterHook(() =>
+        {
+            Follow(gesture, pt);
+            if (gesture is { Action: MouseAction.Drag, Moved: true, Window.IsFloating: false })
+                _dragTile.Commit(gesture.Window.Handle, pt.X, pt.Y);
+        });
+    }
+
+    private void Abandon()
+    {
+        _gesture = null;
+        _dragTile.Cancel();
+    }
+
+    private void Follow(Gesture g, NativeMethods.POINT pt)
+    {
+        int dx = pt.X - g.StartPoint.X;
+        int dy = pt.Y - g.StartPoint.Y;
+        if (!g.Moved && Math.Abs(dx) <= ClickTolerance && Math.Abs(dy) <= ClickTolerance) return;
+        g.Moved = true;
+
+        var hwnd = g.Window.Handle;
+        var start = g.StartBounds;
+        if (g.Window.IsFloating)
+        {
+            var (x, y, w, h) = g.Action == MouseAction.Drag
+                ? (start.Left + dx, start.Top + dy, start.Width, start.Height)
+                : (start.Left, start.Top, Math.Max(200, start.Width + dx), Math.Max(150, start.Height + dy));
+            NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, x, y, w, h,
+                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE
+                | NativeMethods.SWP_DEFERERASE | NativeMethods.SWP_ASYNCWINDOWPOS);
         }
-        else
+        else if (g.Action == MouseAction.Drag)
         {
             // Tiled window: it stays put while a translucent preview shows where it would land.
-            _dragTile.Preview(_draggedHwnd, pt.X, pt.Y);
+            _dragTile.Preview(hwnd, pt.X, pt.Y);
+        }
+        else if (g.Workspace is { } ws)
+        {
+            bool changed = false;
+            foreach (var (edge, from) in g.Edges)
+                changed |= _tilingEngine.MoveEdgeTo(ws, hwnd, edge, from + (edge.Axis() == Orientation.Horizontal ? dx : dy));
+            if (changed) _tilingEngine.TileWorkspace(ws, animate: false);
         }
     }
 
-    private void EndDrag(NativeMethods.POINT pt)
+    /// <summary>
+    /// Per axis, the tile edge nearest the pointer follows it; when that one lies on the
+    /// edge of the screen, the opposite one does.
+    /// </summary>
+    private void PickResizeEdges(Gesture g)
     {
-        if (_draggedHwnd == IntPtr.Zero)
+        if (g.Workspace is not { } ws || g.Window.IsFloating) return;
+
+        var hwnd = g.Window.Handle;
+        bool right = g.StartPoint.X >= (g.StartBounds.Left + g.StartBounds.Right) / 2;
+        bool down = g.StartPoint.Y >= (g.StartBounds.Top + g.StartBounds.Bottom) / 2;
+        Pick(right ? Direction.Right : Direction.Left);
+        Pick(down ? Direction.Down : Direction.Up);
+
+        void Pick(Direction nearest)
         {
-            _currentAction = MouseAction.None;
-            return;
-        }
-
-        try
-        {
-            if (_draggedWindow != null && !_draggedWindow.IsFloating)
-                _dragTile.Commit(_draggedHwnd, pt.X, pt.Y);
-            else
-                _dragTile.Cancel();
-        }
-        finally
-        {
-            _currentAction = MouseAction.None;
-            _draggedHwnd = IntPtr.Zero;
-            _draggedWindow = null;
-            _draggedWorkspace = null;
-        }
-    }
-
-    private bool StartResize(NativeMethods.POINT pt)
-    {
-        var hwnd = GetTargetWindow(pt);
-        if (hwnd == IntPtr.Zero) return false;
-
-        _draggedHwnd = hwnd;
-        _draggedWindow = _windowTracker.GetWindow(hwnd);
-        _draggedWorkspace = _workspaceManager.FindWorkspaceForWindow(hwnd);
-        _startMousePos = pt;
-
-        NativeMethods.GetWindowRect(hwnd, out _startWindowBounds);
-        _currentAction = MouseAction.Resizing;
-
-        NativeMethods.ForceForegroundWindow(hwnd);
-        _workspaceManager.UpdateFocus(hwnd);
-
-        Logger.Instance.Debug($"Started mouse resize for window {hwnd}");
-        return true;
-    }
-
-    private void OnMouseMoveResize(NativeMethods.POINT pt)
-    {
-        if (_draggedHwnd == IntPtr.Zero || _draggedWindow == null) return;
-
-        int dx = pt.X - _startMousePos.X;
-        int dy = pt.Y - _startMousePos.Y;
-
-        if (_draggedWindow.IsFloating)
-        {
-            int newW = Math.Max(200, _startWindowBounds.Width + dx);
-            int newH = Math.Max(150, _startWindowBounds.Height + dy);
-            NativeMethods.SetWindowPos(_draggedHwnd, IntPtr.Zero,
-                _startWindowBounds.Left, _startWindowBounds.Top, newW, newH,
-                NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_DEFERERASE);
-        }
-        else if (_draggedWorkspace != null)
-        {
-            int dirX = Math.Abs(dx) > 10 ? (dx > 0 ? 1 : -1) : 0;
-            int dirY = Math.Abs(dy) > 10 ? (dy > 0 ? 1 : -1) : 0;
-
-            if (dirX != 0 || dirY != 0)
-            {
-                if (_tilingEngine.ResizeInDirection(_draggedWorkspace, _draggedHwnd, dirX, dirY, 0.015))
-                {
-                    _tilingEngine.TileWorkspace(_draggedWorkspace, animate: false);
-                    _startMousePos = pt;
-                }
-            }
-        }
-    }
-
-    private void EndResize(NativeMethods.POINT pt)
-    {
-        try
-        {
-            if (_draggedWorkspace != null && _draggedWindow is { IsFloating: false })
-            {
-                _tilingEngine.TileWorkspace(_draggedWorkspace, animate: false);
-            }
-        }
-        finally
-        {
-            _currentAction = MouseAction.None;
-            _draggedHwnd = IntPtr.Zero;
-            _draggedWindow = null;
-            _draggedWorkspace = null;
+            var edge = ws.Layout.CanMoveEdge(hwnd, nearest) ? nearest : nearest.Opposite();
+            if (ws.Layout.CanMoveEdge(hwnd, edge) && _tilingEngine.EdgePosition(ws, hwnd, edge) is { } start)
+                g.Edges.Add((edge, start));
         }
     }
 

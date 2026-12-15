@@ -1,5 +1,7 @@
 using CosmicWin.Core;
 using CosmicWin.Core.Configuration;
+using CosmicWin.Core.Interop;
+using CosmicWin.Layout;
 
 namespace CosmicWin.App;
 
@@ -9,15 +11,23 @@ public static class KeybindRegistrar
     /// <summary>Always-on escape hatch: exit and restore all windows. Not configurable.</summary>
     public const string PanicShortcut = "CTRL+ALT+SHIFT+Q";
 
-    private static Dictionary<int, Action> ResizeKeys(WindowDispatcher d, bool outward) => new()
+    private static Dictionary<int, Action> ResizeKeys(WindowDispatcher d, ResizeArrowsOverlay arrows, bool outward)
     {
-        [CosmicWin.Core.Interop.NativeMethods.VK_LEFT] = () => d.ResizeEdge(-1, 0, outward),
-        [CosmicWin.Core.Interop.NativeMethods.VK_RIGHT] = () => d.ResizeEdge(1, 0, outward),
-        [CosmicWin.Core.Interop.NativeMethods.VK_UP] = () => d.ResizeEdge(0, -1, outward),
-        [CosmicWin.Core.Interop.NativeMethods.VK_DOWN] = () => d.ResizeEdge(0, 1, outward),
-    };
+        Action On(Direction arrow) => () =>
+        {
+            arrows.Pressed(arrow.ResizedEdge(outward));
+            d.Resize(arrow, outward);
+        };
+        return new()
+        {
+            [NativeMethods.VK_LEFT] = On(Direction.Left),
+            [NativeMethods.VK_RIGHT] = On(Direction.Right),
+            [NativeMethods.VK_UP] = On(Direction.Up),
+            [NativeMethods.VK_DOWN] = On(Direction.Down),
+        };
+    }
 
-    public static void Register(KeyboardHook hook, WindowDispatcher d, CosmicWinConfig config, Action onPanic, Policy policy)
+    public static void Register(KeyboardHook hook, WindowDispatcher d, ResizeArrowsOverlay arrows, CosmicWinConfig config, Action onPanic, Policy policy)
     {
         hook.ClearRegistrations();
         hook.RegisterFromConfig(config);
@@ -37,8 +47,10 @@ public static class KeybindRegistrar
         hook.RegisterKeybind(kb.MoveDown, d.MoveDown);
 
         // Resize (COSMIC): hold the keys and press arrows; holding an arrow keeps resizing.
-        hook.RegisterHoldMode(kb.ResizeOutward, "ResizeOutward", ResizeKeys(d, outward: true));
-        hook.RegisterHoldMode(kb.ResizeInward, "ResizeInward", ResizeKeys(d, outward: false));
+        hook.RegisterHoldMode(kb.ResizeOutward, "ResizeOutward", ResizeKeys(d, arrows, outward: true),
+            onStart: () => arrows.Begin(outward: true), onEnd: arrows.End);
+        hook.RegisterHoldMode(kb.ResizeInward, "ResizeInward", ResizeKeys(d, arrows, outward: false),
+            onStart: () => arrows.Begin(outward: false), onEnd: arrows.End);
 
         // Window actions
         hook.RegisterKeybind(kb.CloseWindow, d.CloseWindow);
@@ -52,7 +64,14 @@ public static class KeybindRegistrar
         hook.RegisterKeybind(kb.ToggleTiling, d.ToggleTiling);
         hook.RegisterKeybind(kb.ToggleOrientation, d.ToggleOrientation);
         hook.RegisterKeybind(kb.ToggleStack, d.ToggleStack);
-        hook.RegisterKeybind(kb.SwapWindow, d.SwapWithMarked);
+        // Swap (COSMIC): hold the keys, pick the other window with the arrows, let go.
+        hook.RegisterHoldMode(kb.SwapWindow, "Swap", new Dictionary<int, Action>
+        {
+            [NativeMethods.VK_LEFT] = d.FocusLeft,
+            [NativeMethods.VK_RIGHT] = d.FocusRight,
+            [NativeMethods.VK_UP] = d.FocusUp,
+            [NativeMethods.VK_DOWN] = d.FocusDown,
+        }, onStart: d.BeginSwap, onEnd: d.EndSwap);
 
         // Workspaces
         hook.RegisterKeybind(kb.Workspace1, () => d.SwitchToWorkspace(0));

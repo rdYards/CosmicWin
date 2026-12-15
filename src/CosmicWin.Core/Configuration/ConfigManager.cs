@@ -311,6 +311,7 @@ public sealed class ConfigManager : IDisposable
 
         return new LayoutConfig
         {
+            AutoTiling = GetBool(t, "auto_tiling", true),
             GapsInner = GetInt(t, "gaps_inner", 4),
             GapsOuter = GetInt(t, "gaps_outer", 0),
             BorderSize = GetInt(t, "border_size", 2),

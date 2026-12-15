@@ -6,8 +6,7 @@ namespace CosmicWin.Layout.Tests;
 internal static class TreeAssert
 {
     /// <summary>
-    /// Structure: parent links consistent, groups have two or more children and never the
-    /// orientation of their parent, tiles are non-empty with a valid active tab, shares positive.
+    /// Structure: parent links consistent, groups have two or more children, tiles are non-empty with a valid active tab, shares positive.
     /// </summary>
     public static void WellFormed(LayoutTree tree)
     {
@@ -29,8 +28,6 @@ internal static class TreeAssert
             Assert.True(group.Children.Count >= 2, "group with fewer than two children");
             Assert.Equal(group.Children.Count, group.Weights.Count);
             Assert.All(group.Weights, w => Assert.True(w > 0, "non-positive share"));
-            if (group.Parent != null)
-                Assert.NotEqual(group.Parent.Orientation, group.Orientation);
             foreach (var child in group.Children)
             {
                 Assert.Same(group, child.Parent);

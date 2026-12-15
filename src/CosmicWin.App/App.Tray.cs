@@ -42,6 +42,8 @@ public partial class App
     private ContextMenu CreateTrayMenu()
     {
         var menu = new ContextMenu();
+        ApplyMenuTheme(menu);
+        menu.Opened += (_, _) => ApplyMenuTheme(menu);
 
         _pauseItem = new MenuItem { Header = "Pause tiling", IsCheckable = true };
         _pauseItem.Click += (_, _) => SetPaused(_pauseItem.IsChecked);
@@ -59,6 +61,9 @@ public partial class App
             Logger.Instance.Info($"Autostart toggled to {autostartItem.IsChecked} via tray menu");
         };
 
+        var quit = MenuAction("Quit", () => Shutdown());
+        quit.InputGestureText = KeybindRegistrar.PanicShortcut;
+
         menu.Items.Add(_pauseItem);
         menu.Items.Add(CreateSettingsMenu(menu));
         menu.Items.Add(new Separator());
@@ -68,8 +73,35 @@ public partial class App
         menu.Items.Add(MenuAction("Export diagnostics…", ExportDiagnostics));
         menu.Items.Add(autostartItem);
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuAction($"Quit  ({KeybindRegistrar.PanicShortcut})", () => Shutdown()));
+        menu.Items.Add(quit);
         return menu;
+    }
+
+    private bool? _menuIsDark;
+
+    /// <summary>
+    /// Give the menu the look of Windows 11's own, light or dark: .NET's Fluent theme. Only
+    /// for the menu, because applied to the whole program it would restyle the overlays.
+    /// </summary>
+    private void ApplyMenuTheme(ContextMenu menu)
+    {
+        bool dark = OverlayTheme.AppsUseDarkTheme();
+        if (_menuIsDark == dark) return;
+        _menuIsDark = dark;
+        try
+        {
+            var theme = new System.Windows.ResourceDictionary
+            {
+                Source = new Uri($"pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.{(dark ? "Dark" : "Light")}.xaml"),
+            };
+            menu.Resources.MergedDictionaries.Clear();
+            menu.Resources.MergedDictionaries.Add(theme);
+            if (theme[typeof(ContextMenu)] is System.Windows.Style style) menu.Style = style;
+        }
+        catch (Exception ex)
+        {
+            Logger.Instance.Warn($"Could not give the tray menu the Windows 11 look: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     // ──────────────── Quick settings ────────────────
@@ -93,7 +125,12 @@ public partial class App
     {
         var settings = new MenuItem { Header = "Settings" };
 
-        var tiling = new MenuItem { Header = "Tile windows on this workspace", IsCheckable = true };
+        var autoTiling = new MenuItem { Header = "Auto-tiling" };
+        var tileAll = new MenuItem { Header = "On all workspaces", IsCheckable = true };
+        tileAll.Click += (_, _) => ChangeConfig(text =>
+            ConfigEditor.SetBool(text, "layout", "auto_tiling", tileAll.IsChecked));
+
+        var tiling = new MenuItem { Header = "On this workspace", IsCheckable = true };
         tiling.Click += (_, _) => Guarded("toggle tiling", () =>
         {
             // "This workspace" is the one on the monitor the menu was opened on.
@@ -137,7 +174,10 @@ public partial class App
             resizeItems.Add((item, key));
         }
 
-        settings.Items.Add(tiling);
+        autoTiling.Items.Add(tiling);
+        autoTiling.Items.Add(tileAll);
+
+        settings.Items.Add(autoTiling);
         settings.Items.Add(gaps);
         settings.Items.Add(animations);
         settings.Items.Add(workspaces);
@@ -148,6 +188,8 @@ public partial class App
         {
             var config = _configManager.Current;
             int monitor = _monitorManager.GetMonitorAtCursor()?.Index ?? 0;
+            tileAll.IsChecked = config.Layout.AutoTiling;
+            tiling.InputGestureText = config.Keybinds.ToggleTiling.Replace("SUPER", "Win");
             tiling.IsChecked = _workspaceManager.GetActiveWorkspace(monitor)?.TilingEnabled ?? true;
             foreach (var (item, pixels) in gapItems)
                 item.IsChecked = config.Layout.GapsInner == pixels && config.Layout.GapsOuter == pixels;

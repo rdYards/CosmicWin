@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using CosmicWin.Core;
+using CosmicWin.Layout;
 
 namespace CosmicWin.App;
 
@@ -113,10 +114,10 @@ public sealed class IpcCommandHandler
                 bool outward = action == "grow";
                 switch (arg)
                 {
-                    case "left": _dispatcher.ResizeEdge(-1, 0, outward); break;
-                    case "right": _dispatcher.ResizeEdge(1, 0, outward); break;
-                    case "up": _dispatcher.ResizeEdge(0, -1, outward); break;
-                    case "down": _dispatcher.ResizeEdge(0, 1, outward); break;
+                    case "left": _dispatcher.Resize(Direction.Left, outward); break;
+                    case "right": _dispatcher.Resize(Direction.Right, outward); break;
+                    case "up": _dispatcher.Resize(Direction.Up, outward); break;
+                    case "down": _dispatcher.Resize(Direction.Down, outward); break;
                     default: return $"error: {action} needs left, right, up or down";
                 }
                 break;

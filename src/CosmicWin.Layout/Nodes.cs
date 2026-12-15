@@ -12,6 +12,21 @@ public static class DirectionExtensions
 
     /// <summary>Right and Down move towards higher child indexes.</summary>
     public static bool IsForward(this Direction d) => d is Direction.Right or Direction.Down;
+
+    public static Direction Opposite(this Direction d) => d switch
+    {
+        Direction.Left => Direction.Right,
+        Direction.Right => Direction.Left,
+        Direction.Up => Direction.Down,
+        _ => Direction.Up,
+    };
+
+    /// <summary>
+    /// The edge an arrow key moves while resizing. The border always travels the way the
+    /// arrow points: growing with Left pushes the left edge out, shrinking with Left pulls
+    /// the right edge in.
+    /// </summary>
+    public static Direction ResizedEdge(this Direction arrow, bool outward) => outward ? arrow : arrow.Opposite();
 }
 
 /// <summary>A node of the tiling tree: either a <see cref="GroupNode"/> or a <see cref="TileNode"/>.</summary>
@@ -64,5 +79,8 @@ public sealed class GroupNode : Node
 
 public enum DropZone { Left, Right, Top, Bottom, Center }
 
-/// <summary>Where a dragged window would land: on which window, which side, and the preview area.</summary>
-public readonly record struct DropTarget(nint Window, DropZone Zone, Rect Preview);
+/// <summary>
+/// Where a dragged window would land: on which window, which side, and the area it will get.
+/// With <see cref="Levels"/> above zero it lands beside the group that many levels above the window.
+/// </summary>
+public readonly record struct DropTarget(nint Window, DropZone Zone, Rect Preview, int Levels = 0);

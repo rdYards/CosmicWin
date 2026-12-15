@@ -8,16 +8,17 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Behaviour | Why | API |
 |---|---|---|
 | Global low-level keyboard hook | Catch `Win+…` shortcuts | `SetWindowsHookEx(WH_KEYBOARD_LL)` |
-| Global low-level mouse hook | `Win`+drag to move/resize tiles; only acts while `Win` is held | `SetWindowsHookEx(WH_MOUSE_LL)` |
+| Global low-level mouse hook | `Win`+drag to move/resize tiles; only acts while `Win` is held. While a tiled window is dragged by its title bar it also notes that the pointer moved, to update the drop preview | `SetWindowsHookEx(WH_MOUSE_LL)` |
 | Synthesizes key presses | The hook holds the `Win` key back to detect shortcuts, then replays a lone `Win` tap (Start menu) and any `Win+key` combo it does not own, so Windows shortcuts keep working. `Win+number` is carried out by pressing Windows' own virtual-desktop shortcuts (`Win+Ctrl+Left/Right`, `Win+Ctrl+D`) for you | `keybd_event` |
 | Synthesizes one empty mouse event (no movement, no button) before changing focus | Windows only lets a process that just received input bring another window to the front | `SendInput`, `SetForegroundWindow` |
 | Locks the PC when you press `Win+L` | The held-back `Win+L` cannot be replayed (Windows ignores an injected one), so the lock is requested directly | `LockWorkStation` |
-| Watches window create/destroy/focus/move events, and windows being shown or hidden by a virtual-desktop switch | Know what to tile, where a dragged window was dropped, and which virtual desktop is in view | `SetWinEventHook` (out-of-context) |
+| Watches window create/destroy/focus/move events, windows being shown or hidden by a virtual-desktop switch, and the moment the lock screen or a UAC prompt comes up | Know what to tile, where a dragged window was dropped, and which virtual desktop is in view; forget held keys that were released where the keyboard hook cannot see them | `SetWinEventHook` (out-of-context) |
 | Asks the Windows shell which virtual desktop a window is on | Workspaces are Windows' own virtual desktops; each keeps its own layout. Only the two query methods are called | `IVirtualDesktopManager` (documented COM interface): `GetWindowDesktopId`, `IsWindowOnCurrentVirtualDesktop` |
 | Reads `Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops` (and `…\SessionInfo\<n>\VirtualDesktops`) in HKCU | The order of the virtual desktops and which one is in view; Windows has no documented call for either. Never written | |
+| Reads `AppsUseLightTheme` under `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize` in HKCU | So the resize arrows are light or dark like the rest of Windows. Never written | |
 | Reads other windows' captions | Labels on the tab strip of a stack and matching window rules. Titles are shown on screen and returned to you by `cosmicwinctl get activewindow`; the log names programs by process name, never by title | `GetWindowText` |
 | Opens a handle to the process behind each window, with the most limited access right there is | To read the program's file name (for rules and the log) and whether it runs elevated (such windows are left alone). The handle cannot read or write the process's memory and is closed at once | `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`, `QueryFullProcessImageName`, `OpenProcessToken(TOKEN_QUERY)` |
-| Draws small borderless windows of its own | Active-window border, tab strip above a stack, translucent drop preview while dragging. None of them takes keyboard focus | WPF windows with `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` |
+| Draws small borderless windows of its own | Active-window border, tab strip above a stack, translucent drop preview while dragging, arrows while the resize keys are held. None of them takes keyboard focus | WPF windows with `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW` |
 | Moves, resizes, shows and hides other apps' windows | Tiling and the scratchpad. A window is hidden for a moment (up to 1.5 s) only when you take it to another virtual desktop with `Win+Shift+number`: Windows puts a window that is shown again on the desktop in view | `SetWindowPos`, `ShowWindow` |
 | Makes other apps' windows translucent, only if you configure it | `inactive_opacity` and `opacity` window rules (both off by default) | `SetWindowLong(WS_EX_LAYERED)`, `SetLayeredWindowAttributes` |
 | Starts programs, only when you press a shortcut you configured | The terminal shortcut and `[[launch]]` entries in your config file. They start at your own, unelevated level. Nothing is started otherwise, and nothing can be started through the command pipe | `ShellExecute` |
@@ -28,9 +29,12 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Lists running process names, only for that export and the log's session header | To note whether another window tool (FancyZones, AutoHotkey, komorebi, …) is running. Names are compared against a fixed list; no other process is opened or read | `Process.GetProcesses` |
 | Reads the Windows Application event log, only for that export | To include Windows' own record of a CosmicWin crash. Only entries that name CosmicWin are kept; the log is readable by every user | `EventLogReader` |
 | Keeps a small marker file `running-*.txt` next to the log while it runs | To notice at the next start that the previous session ended without a normal shutdown | |
+| Keeps `layouts-*.json` next to the log | To put windows back in their tiles after quitting, updating or a crash. It holds window numbers, process ids, program names and tile sizes; no window titles | |
+| Asks the windows in a stack for their icon | To show it on the tab | `SendMessageTimeout(WM_GETICON)`, `GetClassLongPtr` |
 | Optional `HKCU\…\CurrentVersion\Run\CosmicWin` value | Start at logon, off by default | |
 | Named mutex `Local\CosmicWin-…` | Refuse to start a second copy in the same session | `CreateMutex` |
 | Sets `ForegroundLockTimeout` to 0 while it runs | Reliable keyboard focus switching. Not written to the registry; the previous value is put back on quit, the panic key and a crash. If the process is killed it stays 0 until you sign out | `SystemParametersInfo` |
+| Switches off Windows' snapping of windows dragged to the edge of the screen while it tiles | Its preview and CosmicWin's would cover each other. Reads your own choice (`DockMoving` under `Control Panel\Desktop` in HKCU) and leaves it alone if that is off. Not written to the registry; switched back on when you pause or quit, by the panic key and after a crash. If the process is killed it stays off until you sign out or run and quit CosmicWin again | `SystemParametersInfo(SPI_SETDOCKMOVING)` |
 
 Keyboard hooks are what security tools most often ask about. The hook compares key
 combinations against the configured shortcuts; it does not record, store or transmit
@@ -115,7 +119,8 @@ An EDR product watching a PC that runs CosmicWin should expect, and nothing beyo
   and "Open log", and `explorer.exe` to show an exported diagnostics file.
 - File writes only in `%APPDATA%\CosmicWin` and, on request, one zip on the Desktop.
   Registry writes only to the `CosmicWin` value under the HKCU Run key; registry reads of
-  its policy key and of Explorer's virtual-desktop list.
+  its policy key, of Explorer's virtual-desktop list, of the light or dark app setting and
+  of the window snapping setting.
 - No network connections, no DNS lookups.
 
 Unsigned, hooks the keyboard, injects keys and can add itself to the Run key: that is also

@@ -46,21 +46,29 @@ public sealed class TilingEngine
     }
 
     /// <summary>Make the tree's rectangles current for this workspace's monitor.</summary>
-    private void Measure(Workspace workspace) =>
-        workspace.Layout.Calculate(TilingArea(workspace), _gapsInner, _stackTabHeight);
+    private void Measure(Workspace workspace)
+    {
+        double scale = _monitorManager.GetByIndex(workspace.MonitorIndex)?.ScaleFactor ?? 1;
+        workspace.Layout.Calculate(TilingArea(workspace), _gapsInner, (int)(_stackTabHeight * scale));
+    }
 
-    private static nint FocusedHandle(Workspace workspace) => workspace.FocusedWindow?.Handle ?? IntPtr.Zero;
+    /// <summary>
+    /// The tiled window that had the focus last: the one a new window opens beside. The new
+    /// window itself already counts as focused by then, but it is not in the tree yet.
+    /// </summary>
+    private static nint FocusedHandle(Workspace workspace) =>
+        workspace.FocusHistory.FirstOrDefault(w => workspace.Layout.Contains(w.Handle))?.Handle ?? IntPtr.Zero;
 
-    /// <summary>Add a window next to the focused one.</summary>
+    /// <summary>Add a window: where it was before (unfloated), or else next to the focused one.</summary>
     public void AddWindow(Workspace workspace, IntPtr hwnd)
     {
         if (!workspace.TilingEnabled) return;
         Measure(workspace);
-        workspace.Layout.Insert(hwnd, FocusedHandle(workspace));
+        if (!workspace.Layout.Restore(hwnd)) workspace.Layout.Insert(hwnd, FocusedHandle(workspace));
     }
 
-    /// <summary>Remove a window; its neighbours take over the space.</summary>
-    public void RemoveWindow(Workspace workspace, IntPtr hwnd) => workspace.Layout.Remove(hwnd);
+    /// <summary>Remove a window; its neighbours take over the space until it comes back.</summary>
+    public void RemoveWindow(Workspace workspace, IntPtr hwnd) => workspace.Layout.SetAside(hwnd);
 
     /// <summary>
     /// Bring the tree in line with the workspace's windows: stale ones are removed, new
@@ -71,11 +79,27 @@ public sealed class TilingEngine
     {
         if (!workspace.TilingEnabled)
         {
-            workspace.Layout.Clear();
+            PutAway(workspace);
             return;
         }
         Measure(workspace);
+        BringBack(workspace);
         workspace.Layout.Sync(CollectTileableHandles(workspace), FocusedHandle(workspace));
+    }
+
+    /// <summary>Tiling was switched off: keep the layout for when it is switched on again.</summary>
+    private static void PutAway(Workspace workspace)
+    {
+        if (workspace.Layout.IsEmpty) return;
+        workspace.SavedLayout = workspace.Layout.Save();
+        workspace.Layout.Clear();
+    }
+
+    private static void BringBack(Workspace workspace)
+    {
+        if (workspace.SavedLayout is not { } saved) return;
+        workspace.SavedLayout = null;
+        if (!workspace.Layout.Load(saved)) Logger.Instance.Warn($"Saved layout not usable: {saved}");
     }
 
     /// <summary>Kept for callers that used to rebuild from scratch: now the same as <see cref="SyncTree"/>.</summary>
@@ -107,15 +131,16 @@ public sealed class TilingEngine
     /// <summary>
     /// Position every tiled window of a workspace (optionally animated). Windows sharing a
     /// stack all get the stack's rectangle; the active one is kept in front of the others.
+    /// <paramref name="except"/> is left where it is: the window the user is resizing by hand.
     /// </summary>
-    public void TileWorkspace(Workspace workspace, bool animate = true)
+    public void TileWorkspace(Workspace workspace, bool animate = true, IntPtr except = default)
     {
         var mon = _monitorManager.GetByIndex(workspace.MonitorIndex);
         if (mon == null) return;
 
         if (!workspace.TilingEnabled)
         {
-            workspace.Layout.Clear();
+            PutAway(workspace);
             LayoutChanged?.Invoke(workspace);
             return;
         }
@@ -125,6 +150,7 @@ public sealed class TilingEngine
         var tileable = CollectTileableHandles(workspace);
         var tree = workspace.Layout;
         Measure(workspace);
+        BringBack(workspace);
         if (tileable.Count != tree.Windows.Count() || tileable.Any(h => !tree.Contains(h)))
             tree.Sync(tileable, FocusedHandle(workspace));
 
@@ -148,12 +174,12 @@ public sealed class TilingEngine
 
             foreach (var hwnd in tile.Windows)
             {
-                if (!lookup.TryGetValue(hwnd, out var window)) continue;
+                if (hwnd == except || !lookup.TryGetValue(hwnd, out var window)) continue;
 
                 if (NativeMethods.IsZoomed(hwnd))
                     NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
 
-                var adjusted = ClampToMonitor(AdjustForDwmBorders(hwnd, targetRect), monBounds);
+                var adjusted = ClampToMonitor(AddInvisibleFrame(hwnd, targetRect), monBounds);
 
                 if (animate && _animationEngine.IsEnabled)
                 {
@@ -265,37 +291,39 @@ public sealed class TilingEngine
             Math.Min(rect.Bottom, monBounds.Bottom + 8));
     }
 
+    /// <summary>Width of the invisible frame on each side of a window, as last measured at rest.</summary>
+    private readonly Dictionary<IntPtr, NativeMethods.RECT> _frames = new();
+
     /// <summary>
-    /// Adjust target rect to compensate for DWM invisible borders (~7px on each side).
+    /// Enlarge a target rectangle by the invisible frame Windows keeps around a window (about
+    /// 7 pixels on three sides), so that its visible part fills the tile.
+    /// The frame is the difference between two rectangles that Windows does not update at the
+    /// same moment. Measured while the window moves it would include that movement, so then
+    /// the last good measurement is used.
     /// </summary>
-    private static NativeMethods.RECT AdjustForDwmBorders(IntPtr hwnd, NativeMethods.RECT target)
+    private NativeMethods.RECT AddInvisibleFrame(IntPtr hwnd, NativeMethods.RECT target)
     {
-        try
+        if (!_animationEngine.IsAnimating(hwnd) && NativeMethods.GetWindowRect(hwnd, out var outer))
         {
-            if (!NativeMethods.GetWindowRect(hwnd, out var windowRect)) return target;
-            var extendedRect = NativeMethods.GetExtendedFrameBounds(hwnd);
-
-            // If DWM returns same rect, no adjustment needed
-            if (extendedRect.Width == 0 && extendedRect.Height == 0)
-                return target;
-
-            int borderLeft = extendedRect.Left - windowRect.Left;
-            int borderTop = extendedRect.Top - windowRect.Top;
-            int borderRight = windowRect.Right - extendedRect.Right;
-            int borderBottom = windowRect.Bottom - extendedRect.Bottom;
-
-            return new NativeMethods.RECT(
-                target.Left - borderLeft,
-                target.Top - borderTop,
-                target.Right + borderRight,
-                target.Bottom + borderBottom);
+            var visible = NativeMethods.GetExtendedFrameBounds(hwnd);
+            var measured = new NativeMethods.RECT(
+                visible.Left - outer.Left, visible.Top - outer.Top,
+                outer.Right - visible.Right, outer.Bottom - visible.Bottom);
+            if (visible.Width > 0 && visible.Height > 0
+                && Plausible(measured.Left) && Plausible(measured.Top)
+                && Plausible(measured.Right) && Plausible(measured.Bottom))
+            {
+                if (_frames.Count > 500) _frames.Clear(); // windows long closed
+                _frames[hwnd] = measured;
+            }
         }
-        catch (Exception ex)
-        {
-            Logger.Instance.LogOnce(Logger.Level.DEBUG, "dwmframe|" + ex.GetType().Name,
-                $"Could not read the frame of [{hwnd}], using the plain rectangle: {ex.GetType().Name}: {ex.Message}");
-            return target;
-        }
+
+        if (!_frames.TryGetValue(hwnd, out var frame)) return target;
+        return new NativeMethods.RECT(
+            target.Left - frame.Left, target.Top - frame.Top,
+            target.Right + frame.Right, target.Bottom + frame.Bottom);
+
+        static bool Plausible(int pixels) => pixels is >= -2 and <= 40;
     }
 
     // ──────────────── Tree operations (thin wrappers) ────────────────
@@ -308,7 +336,11 @@ public sealed class TilingEngine
     public IntPtr FocusTarget(Workspace workspace, IntPtr hwnd, Direction direction)
     {
         Measure(workspace);
-        return workspace.Layout.FocusTarget(hwnd, direction);
+        var target = workspace.Layout.FocusTarget(hwnd, direction);
+        // Walking through a stack already makes the next tab the front one.
+        if (target != IntPtr.Zero && workspace.Layout.FindTile(target) is { IsStack: true })
+            LayoutChanged?.Invoke(workspace);
+        return target;
     }
 
     /// <summary>
@@ -319,6 +351,17 @@ public sealed class TilingEngine
     {
         Measure(workspace);
         return workspace.Layout.Move(hwnd, direction);
+    }
+
+    /// <summary>
+    /// Place a window that just moved here from a neighbouring monitor, travelling in
+    /// <paramref name="direction"/>: it lands on the side it comes from.
+    /// </summary>
+    public void EnterWorkspace(Workspace workspace, IntPtr hwnd, Direction direction)
+    {
+        if (!workspace.TilingEnabled) return;
+        Measure(workspace);
+        workspace.Layout.InsertFromOutside(hwnd, direction);
     }
 
     public bool ToggleOrientation(Workspace workspace, IntPtr hwnd)
@@ -333,29 +376,45 @@ public sealed class TilingEngine
         return workspace.Layout.ToggleStack(hwnd);
     }
 
-    /// <summary>
-    /// Move the named edge of a window's tile (dx/dy = -1, 0, +1 names the side):
-    /// outward grows the window on that side, inward shrinks it.
-    /// </summary>
-    public bool ResizeEdge(Workspace workspace, IntPtr hwnd, int dx, int dy, bool outward, double step = 0.035)
+    /// <summary>Move the named edge of a window's tile: outward grows the window on that side, inward shrinks it.</summary>
+    public bool ResizeEdge(Workspace workspace, IntPtr hwnd, Direction edge, bool outward, double step = 0.035)
     {
-        if (dx == 0 && dy == 0) return false;
-        var edge = dx != 0
-            ? (dx > 0 ? Direction.Right : Direction.Left)
-            : (dy > 0 ? Direction.Down : Direction.Up);
         Measure(workspace);
         return workspace.Layout.ResizeEdge(hwnd, edge, outward, step);
     }
 
-    /// <summary>Resize by pushing a tile border in a direction (dx/dy = -1, 0, +1). Used by Super+right-drag.</summary>
-    public bool ResizeInDirection(Workspace workspace, IntPtr hwnd, int dx, int dy, double step = 0.035)
+    /// <summary>Screen position of one edge of a tiled window's slot, or null when it is not tiled.</summary>
+    public int? EdgePosition(Workspace workspace, IntPtr hwnd, Direction edge)
     {
-        if (dx == 0 && dy == 0) return false;
-        var direction = dx != 0
-            ? (dx > 0 ? Direction.Right : Direction.Left)
-            : (dy > 0 ? Direction.Down : Direction.Up);
         Measure(workspace);
-        return workspace.Layout.Resize(hwnd, direction, step);
+        if (workspace.Layout.FindTile(hwnd)?.WindowRect is not { } r) return null;
+        return edge switch
+        {
+            Direction.Left => r.Left,
+            Direction.Right => r.Right,
+            Direction.Up => r.Top,
+            _ => r.Bottom,
+        };
+    }
+
+    /// <summary>Move one edge of a tiled window's slot to a screen position, as far as it can go.</summary>
+    public bool MoveEdgeTo(Workspace workspace, IntPtr hwnd, Direction edge, int position) =>
+        EdgePosition(workspace, hwnd, edge) is { } now
+        && workspace.Layout.MoveEdge(hwnd, edge, position - now);
+
+    /// <summary>
+    /// The user resized a tiled window by its border: move the same edges of its slot to
+    /// where the window's edges are now. False when nothing in the layout changed.
+    /// </summary>
+    public bool FitToWindow(Workspace workspace, IntPtr hwnd, DragGesture resized)
+    {
+        var r = WindowDispatcher.GetVisualRect(hwnd);
+        bool changed = false;
+        if (resized.Left) changed |= MoveEdgeTo(workspace, hwnd, Direction.Left, r.Left);
+        if (resized.Right) changed |= MoveEdgeTo(workspace, hwnd, Direction.Right, r.Right);
+        if (resized.Top) changed |= MoveEdgeTo(workspace, hwnd, Direction.Up, r.Top);
+        if (resized.Bottom) changed |= MoveEdgeTo(workspace, hwnd, Direction.Down, r.Bottom);
+        return changed;
     }
 
     /// <summary>Where a window dragged to a screen point would land in this workspace.</summary>
@@ -366,8 +425,27 @@ public sealed class TilingEngine
         return workspace.Layout.HitTest(x, y, dragged);
     }
 
+    /// <summary>
+    /// The area to highlight while a window is dragged over this workspace: where it would
+    /// land, its own tile when it would go back there, or the whole screen when that is
+    /// still empty. Null when letting go here gives no particular place.
+    /// </summary>
+    public (Rect Area, bool Stacks)? PreviewDrop(Workspace workspace, int x, int y, IntPtr dragged)
+    {
+        if (!workspace.TilingEnabled) return null;
+        if (HitTest(workspace, x, y, dragged) is { } hit) return (hit.Preview, hit.Zone == DropZone.Center);
+        if (workspace.Layout.FindTile(dragged) is { } own) return (own.Rect, false);
+        return workspace.Layout.IsEmpty ? (TilingArea(workspace), false) : null;
+    }
+
     public bool Drop(Workspace workspace, IntPtr dragged, DropTarget target)
-        => workspace.Layout.Drop(dragged, target.Window, target.Zone);
+        => workspace.Layout.Drop(dragged, target.Window, target.Zone, target.Levels);
+
+    /// <summary>Move a tab to another position in its stack.</summary>
+    public void MoveTab(Workspace workspace, IntPtr hwnd, int index)
+    {
+        if (workspace.Layout.MoveTab(hwnd, index)) LayoutChanged?.Invoke(workspace);
+    }
 
     /// <summary>Record which window of a stack is in front (called on focus changes).</summary>
     public void NoteFocus(Workspace workspace, IntPtr hwnd)
