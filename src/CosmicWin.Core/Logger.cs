@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace CosmicWin.Core;
@@ -106,7 +107,7 @@ public sealed class Logger : IDisposable
     {
         if (_disposed) return;
         var timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
-        var line = $"[{timestamp}] [{level}] {message}";
+        var line = $"[{timestamp}] [{level}] [t{Environment.CurrentManagedThreadId}] {message}";
         lock (_lock)
         {
             try
@@ -134,8 +135,73 @@ public sealed class Logger : IDisposable
     public void Info(string message) => Log(Level.INFO, message);
     public void Warn(string message) => Log(Level.WARN, message);
     public void Error(string message) => Log(Level.ERROR, message);
-    public void Error(string message, Exception ex) => Log(Level.ERROR, $"{message}: {ex.Message}\n{ex.StackTrace}");
+    public void Error(string message, Exception ex) => Log(Level.ERROR, $"{message}: {Describe(ex)}");
     public void Debug(string message) => Log(Level.DEBUG, message);
+
+    /// <summary>
+    /// Everything needed to diagnose an exception from a log alone: type, HRESULT, message,
+    /// stack, and the same for every inner exception.
+    /// </summary>
+    public static string Describe(Exception ex) => $"[0x{ex.HResult:X8}] {ex}";
+
+    // ──────────────── Repeating problems ────────────────
+
+    /// <summary>How long a repeated message with the same key stays quiet.</summary>
+    public static readonly TimeSpan RepeatWindow = TimeSpan.FromSeconds(60);
+
+    private readonly Dictionary<string, (long lastTick, int suppressed)> _recent = new();
+
+    /// <summary>
+    /// Log a message that may recur in a hot path at most once per <see cref="RepeatWindow"/>
+    /// per key, so one failing window cannot push everything else out of the size-capped log.
+    /// The next line that does get written says how many were left out.
+    /// </summary>
+    public void LogOnce(Level level, string key, string message) =>
+        LogOnce(level, key, message, Environment.TickCount64);
+
+    /// <summary>As above, with the clock passed in (milliseconds), for tests.</summary>
+    public void LogOnce(Level level, string key, string message, long nowTick)
+    {
+        int suppressed;
+        lock (_recent)
+        {
+            if (_recent.TryGetValue(key, out var seen) && nowTick - seen.lastTick < RepeatWindow.TotalMilliseconds)
+            {
+                _recent[key] = (seen.lastTick, seen.suppressed + 1);
+                return;
+            }
+            suppressed = seen.suppressed;
+            if (_recent.Count > 500) _recent.Clear();
+            _recent[key] = (nowTick, 0);
+        }
+        Log(level, suppressed > 0 ? $"{message} (and {suppressed} more like it in the last minute)" : message);
+    }
+
+    public void WarnOnce(string key, string message) => LogOnce(Level.WARN, key, message);
+
+    /// <summary>
+    /// Record that a Win32 call failed, with the system's error code and text. Call it
+    /// straight after the failing call, before anything else can overwrite the error.
+    /// </summary>
+    public void Win32(string what, IntPtr hwnd = default, string? detail = null)
+    {
+        int code = Marshal.GetLastPInvokeError();
+        Win32(what, code, hwnd, detail);
+    }
+
+    public void Win32(string what, int code, IntPtr hwnd = default, string? detail = null)
+    {
+        string target = hwnd == IntPtr.Zero ? "" : $" for [{hwnd}]";
+        string extra = string.IsNullOrEmpty(detail) ? "" : $" ({detail})";
+        WarnOnce($"{what}|{hwnd}|{code}", $"{what} failed{target}{extra}: Win32 error {code}, {DescribeWin32(code)}");
+    }
+
+    public static string DescribeWin32(int code)
+    {
+        if (code == 0) return "no error code was set";
+        try { return Marshal.GetPInvokeErrorMessage(code).Trim(); }
+        catch { return "unknown error"; }
+    }
 
     public void Dispose()
     {
