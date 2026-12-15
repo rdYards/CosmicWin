@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to CosmicWin are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/). A release can only be tagged once its version
+has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
+
+## [Unreleased]
+
+### Added
+
+- Installer `CosmicWin-Setup-<version>.exe`: per-user, no administrator rights, with a
+  Start menu entry, an optional "start when I sign in" and a normal uninstall entry.
+- Tray menu **Settings** submenu: tiling on the current workspace, gap size, animations
+  and what `Win+number` does. A click changes just that value in the config file.
+- Tray menu **Export diagnostics…**: a zip on the Desktop with the recent log, the config
+  and a system description for bug reports.
+
+### Changed
+
+- The log names programs by process name and no longer records window titles.
+- The log file is capped at 2 MB plus one previous file.
+- Releases are built, checked, attested and published automatically from a version tag.
+
+## [2.0.0-beta.1] - 2026-12-14
+
+First public test build of CosmicWin, a COSMIC-style tiling window manager for Windows
+that runs without administrator rights. It began as a fork of HyprWin by IIPikx.
+
+### Added
+
+- Tiling tree with rows and columns of any size, replacing the binary split layout.
+- Stacks: several windows as tabs in one tile, with a clickable tab strip.
+- Tree-aware focus and move, orientation toggle, two-press swap.
+- Drag-to-tile with a drop preview, by title bar or `Win`+drag.
+- Per-workspace auto-tiling toggle.
+- COSMIC keys as the default shortcuts.
+- Handling of monitors being plugged in and removed.
+- Single-instance guard, first-run notification, terminal fallback to PowerShell.
+
+### Changed
+
+- Runs unelevated; elevated windows are left alone.
+- Per-monitor workspaces are the default; animations are off by default.
+- A config file with an error is reported and left untouched.
+- The tray's "Start at logon" choice now persists.
+
+### Removed
+
+- Top bar, system menu, settings window, gaming mode, touchpad gestures, hardware
+  monitoring, the kernel driver dependency, the scheduled task and the old installer that
+  added Windows Defender exclusions.
+
+[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.1...HEAD
+[2.0.0-beta.1]: https://github.com/rdYards/CosmicWin/releases/tag/v2.0.0-beta.1
