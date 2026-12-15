@@ -26,12 +26,13 @@ the COSMIC desktop.
   with the mouse.
 - **Stacks**: turn a tile into a stack and the windows in it share the space, with a tab
   strip on top. New windows opened while a stack is focused join it as tabs.
-- **Tree-aware move**: moving a window trades places with its neighbour, joins the
-  neighbouring stack or group, steps out of its own group, and at the edge of the screen
-  continues onto the next monitor.
+- **Tree-aware move**: a window and the one it was opened beside form a pair. Moving along
+  the pair trades places, moving across it turns side by side into top and bottom, and moving
+  on joins the next stack or group and finally the next monitor. The rules are COSMIC's, see
+  [docs/COSMIC-TILING.md](docs/COSMIC-TILING.md).
 - **Drag-to-tile**: drag a window by its title bar (or `SUPER`+drag anywhere on it) over
   another tile. A translucent preview shows where it will land: an edge splits that tile on
-  that side, the middle swaps the two or adds the window to a stack.
+  that side, the middle stacks the two, and the edge of a group puts it beside the whole group.
 - **Workspaces based on Windows desktops**: the virtual desktops in Task View. Each one
   keeps its own layout per monitor, and CosmicWin follows whatever Windows does with them
   (`Win+Ctrl+←/→`, `Win+Tab`, touchpad gestures). `SUPER`+number jumps straight to a
@@ -73,7 +74,7 @@ to give the combination back to Windows.
 | `SUPER + Y` | Auto-tiling on/off for the current workspace |
 | `SUPER + O` | Flip the focused group between side by side and top to bottom |
 | `SUPER + S` | Make the focused tile a stack / dissolve the stack |
-| `SUPER + X` | Swap: press on one window, then on another, and they trade places |
+| hold `SUPER + X`, press `←/→/↑/↓` | Swap: pick another window with the arrows; on release the two trade places |
 | `` SUPER + ` `` | Toggle scratchpad |
 | `SUPER + ALT + S` | Move window to scratchpad |
 | `SUPER + M` / `SUPER + SHIFT + M` | Minimize window / restore minimized |

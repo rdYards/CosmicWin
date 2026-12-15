@@ -18,6 +18,8 @@ and LICENSE; keep those credits).
   apart from overlays.
 - `tests/CosmicWin.Layout.Tests` — xUnit; example, snapshot (ASCII) and randomized invariant tests.
 - `tests/CosmicWin.Core.Tests` — xUnit, compiles anywhere but only runs on Windows (CI).
+- `docs/COSMIC-TILING.md` — COSMIC's tiling rules as read from its source, and where CosmicWin differs.
+  Check moves, swaps and drops against it, and keep it current.
 
 ## Commands
 

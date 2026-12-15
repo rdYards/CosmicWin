@@ -8,7 +8,7 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Behaviour | Why | API |
 |---|---|---|
 | Global low-level keyboard hook | Catch `Win+…` shortcuts | `SetWindowsHookEx(WH_KEYBOARD_LL)` |
-| Global low-level mouse hook | `Win`+drag to move/resize tiles; only acts while `Win` is held | `SetWindowsHookEx(WH_MOUSE_LL)` |
+| Global low-level mouse hook | `Win`+drag to move/resize tiles; only acts while `Win` is held. While a tiled window is dragged by its title bar it also notes that the pointer moved, to update the drop preview | `SetWindowsHookEx(WH_MOUSE_LL)` |
 | Synthesizes key presses | The hook holds the `Win` key back to detect shortcuts, then replays a lone `Win` tap (Start menu) and any `Win+key` combo it does not own, so Windows shortcuts keep working. `Win+number` is carried out by pressing Windows' own virtual-desktop shortcuts (`Win+Ctrl+Left/Right`, `Win+Ctrl+D`) for you | `keybd_event` |
 | Synthesizes one empty mouse event (no movement, no button) before changing focus | Windows only lets a process that just received input bring another window to the front | `SendInput`, `SetForegroundWindow` |
 | Locks the PC when you press `Win+L` | The held-back `Win+L` cannot be replayed (Windows ignores an injected one), so the lock is requested directly | `LockWorkStation` |

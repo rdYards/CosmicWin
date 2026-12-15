@@ -17,6 +17,19 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Changed
 
+- Windows move the way they do in COSMIC, checked against its source code. A window and the
+  one it was opened beside stay a pair, so `Win+Shift+Down` turns just those two from side by
+  side into top and bottom. Before, the window got a strip below all the others. The rules
+  and the remaining differences are in `docs/COSMIC-TILING.md`.
+- Swapping is a hold, like COSMIC: keep `Win+X` down, pick the other window with the arrows
+  and let go. It also works across monitors.
+- Dropping a dragged window on the middle of another stacks the two instead of swapping them,
+  and dropping it close to the edge of a group puts it beside the whole group.
+- A minimized, floating or fullscreen window goes back to its old place and size.
+- A window sent to the next monitor lands on the side it comes from.
+- The drop preview looks like Windows' own snap preview, light or dark, tinted with the
+  border colour. It shows exactly the area the window will get, and an icon when it will
+  be stacked.
 - Shrinking with `Win+Shift+R` (and `cosmicwinctl dispatch shrink`) moves the border the way
   the arrow points: Left now pulls the right border in, instead of pushing the left border
   to the right.
@@ -26,6 +39,7 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ### Fixed
 
+- The drop preview did not show up when a window was dragged by its title bar without `Win`.
 - Shortcuts kept working for only two seconds while `Win` stayed held; after that the
   key went to the program in front and `Win` had to be pressed again.
 - The active-window border no longer covers context menus, popouts and dialogs.
