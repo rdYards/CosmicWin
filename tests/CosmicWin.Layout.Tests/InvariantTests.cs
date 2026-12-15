@@ -231,6 +231,13 @@ public class InvariantTests
             else tree.Insert(focused);
             TreeAssert.WellFormed(tree);
 
+            var loaded = new LayoutTree();
+            loaded.Calculate(new Rect(0, 0, 2560, 1440), gap: seed % 3 * 4, stackHeader: 28);
+            Assert.True(loaded.Load(tree.Save()));
+            TreeAssert.WellFormed(loaded);
+            Assert.Equal(LayoutRenderer.ToText(tree), LayoutRenderer.ToText(loaded));
+            foreach (var t in tree.Tiles) Assert.Equal(t.Rect, loaded.FindTile(t.Active)!.Rect);
+
             void Same(nint w, string when)
             {
                 var (was, now) = (sizes[w], tree.FindTile(w)!.Rect);

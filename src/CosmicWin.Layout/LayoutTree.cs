@@ -299,6 +299,22 @@ public sealed class LayoutTree
 
     public void Clear() => Root = null;
 
+    /// <summary>The whole layout as text, sizes and front tabs included; empty for an empty tree.</summary>
+    public string Save() => Root == null ? "" : LayoutText.Write(Root);
+
+    /// <summary>
+    /// Replace the layout by a saved one. Windows that are gone by now leave with the next
+    /// <see cref="Sync"/>. A text that makes no sense is refused and changes nothing.
+    /// </summary>
+    public bool Load(string saved)
+    {
+        if (LayoutText.Read(saved) is not { } root) return false;
+        Root = root;
+        _formerPlaces.Clear();
+        Recalculate();
+        return true;
+    }
+
     // ───────────────────────── Focus ─────────────────────────
 
     /// <summary>Record that a window is the visible one of its tile (matters for stacks).</summary>

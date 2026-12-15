@@ -79,11 +79,27 @@ public sealed class TilingEngine
     {
         if (!workspace.TilingEnabled)
         {
-            workspace.Layout.Clear();
+            PutAway(workspace);
             return;
         }
         Measure(workspace);
+        BringBack(workspace);
         workspace.Layout.Sync(CollectTileableHandles(workspace), FocusedHandle(workspace));
+    }
+
+    /// <summary>Tiling was switched off: keep the layout for when it is switched on again.</summary>
+    private static void PutAway(Workspace workspace)
+    {
+        if (workspace.Layout.IsEmpty) return;
+        workspace.SavedLayout = workspace.Layout.Save();
+        workspace.Layout.Clear();
+    }
+
+    private static void BringBack(Workspace workspace)
+    {
+        if (workspace.SavedLayout is not { } saved) return;
+        workspace.SavedLayout = null;
+        if (!workspace.Layout.Load(saved)) Logger.Instance.Warn($"Saved layout not usable: {saved}");
     }
 
     /// <summary>Kept for callers that used to rebuild from scratch: now the same as <see cref="SyncTree"/>.</summary>
@@ -124,7 +140,7 @@ public sealed class TilingEngine
 
         if (!workspace.TilingEnabled)
         {
-            workspace.Layout.Clear();
+            PutAway(workspace);
             LayoutChanged?.Invoke(workspace);
             return;
         }
@@ -134,6 +150,7 @@ public sealed class TilingEngine
         var tileable = CollectTileableHandles(workspace);
         var tree = workspace.Layout;
         Measure(workspace);
+        BringBack(workspace);
         if (tileable.Count != tree.Windows.Count() || tileable.Any(h => !tree.Contains(h)))
             tree.Sync(tileable, FocusedHandle(workspace));
 

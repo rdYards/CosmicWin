@@ -43,6 +43,12 @@ public class Workspace
     /// </summary>
     public bool TilingEnabled { get; set; } = true;
 
+    /// <summary>
+    /// A layout waiting to be used: from before tiling was switched off here, or from the
+    /// previous run. The tiling engine loads it with the next retile.
+    /// </summary>
+    internal string? SavedLayout { get; set; }
+
     /// <summary>The layout text last written to the log, so only changes are logged.</summary>
     internal string? LastLoggedLayout { get; set; }
 
@@ -221,6 +227,73 @@ public sealed class WorkspaceManager
         }
 
         Logger.Instance.Info("Assigned existing windows to workspaces");
+    }
+
+    /// <summary>All layouts as they are now, to save them.</summary>
+    public SavedLayouts CaptureLayouts()
+    {
+        var saved = new SavedLayouts { AutoTiling = AutoTiling };
+        foreach (var ws in _workspaces.Values.Where(ws => ws.Windows.Count > 0))
+        {
+            if (_monitorManager.GetByIndex(ws.MonitorIndex) is not { } monitor) continue;
+            saved.Workspaces.Add(new(ws.DesktopId, monitor.DeviceName, ws.TilingEnabled,
+                ws.SavedLayout ?? ws.Layout.Save(),
+                ws.Windows.Select(w => new SavedLayouts.SavedWindow(w.Handle, ProcessIdOf(w.Handle), w.ProcessName,
+                    // Fullscreen counts as floating only while it lasts.
+                    w.IsFloating && !w.IsFullscreen && !WindowTracker.IsFullscreenWindow(w.Handle))).ToList()));
+        }
+        return saved;
+    }
+
+    /// <summary>
+    /// Put the windows found at startup back into the layouts of the previous run. Windows
+    /// that closed since are left out, and new ones are added by the next retile as usual.
+    /// </summary>
+    public void RestoreLayouts(SavedLayouts saved)
+    {
+        int restored = 0;
+        foreach (var from in saved.Workspaces)
+        {
+            if (_monitorManager.Monitors.FirstOrDefault(m => m.DeviceName == from.Monitor) is not { } monitor) continue;
+
+            var ws = GetOrCreate(from.Desktop, monitor.Index);
+            var layout = new CosmicWin.Layout.LayoutTree();
+            if (from.Layout.Length > 0 && !layout.Load(from.Layout))
+                Logger.Instance.Warn($"Saved layout not usable: {from.Layout}");
+
+            var back = new HashSet<nint>();
+            foreach (var known in from.Windows)
+            {
+                // Windows reuses handles: it is only the same window if the program matches too.
+                var w = _windowTracker.GetWindow((nint)known.Handle);
+                if (w == null || w.ProcessName != known.ProcessName || ProcessIdOf(w.Handle) != known.ProcessId) continue;
+                if (VirtualDesktops.DesktopOf(w.Handle) is { } now && now != from.Desktop) continue;
+
+                // Quitting put it where it was before tiling, which may be another monitor.
+                if (FindWorkspaceForWindow(w.Handle) is { } current && current != ws)
+                {
+                    Detach(current, w);
+                    w.MonitorIndex = ws.MonitorIndex;
+                    w.WorkspaceId = ws.Id;
+                    ws.Windows.Add(w);
+                }
+                w.IsFloating |= known.Floating;
+                back.Add(w.Handle);
+            }
+
+            foreach (var gone in layout.Windows.Where(h => !back.Contains(h)).ToList()) layout.Remove(gone);
+            if (!layout.IsEmpty) ws.SavedLayout = layout.Save();
+            // Unless the setting for all workspaces was changed in the meantime.
+            if (back.Count > 0 && saved.AutoTiling == AutoTiling) ws.TilingEnabled = from.Tiling;
+            restored += back.Count;
+        }
+        Logger.Instance.Info($"Layouts of the previous run: {restored} window(s) put back");
+    }
+
+    private static uint ProcessIdOf(IntPtr hwnd)
+    {
+        NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+        return pid;
     }
 
     /// <summary>

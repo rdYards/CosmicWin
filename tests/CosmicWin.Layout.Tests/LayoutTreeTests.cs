@@ -513,6 +513,43 @@ public class LayoutTreeTests
     }
 
     [Fact]
+    public void A_saved_layout_loads_with_the_same_sizes_and_tabs()
+    {
+        var tree = Open(1, 2, 3);
+        tree.ToggleStack(3);
+        tree.Insert(4, 3);
+        tree.Activate(3);
+        tree.MoveEdge(2, Direction.Down, 100);
+        tree.MoveEdge(1, Direction.Right, -70);
+
+        var loaded = Open(9);
+        Assert.True(loaded.Load(tree.Save()));
+
+        TreeAssert.WellFormed(loaded);
+        Assert.Equal("H[1 V[2 S(3* 4)]]", Text(loaded));
+        foreach (nint w in new nint[] { 1, 2, 3, 4 }) Assert.Equal(RectOf(tree, w), RectOf(loaded, w));
+        Assert.Equal("", new LayoutTree().Save());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("H[")]
+    [InlineData("H[1:1]")]
+    [InlineData("H[1:1 1:1]")]
+    [InlineData("H[0:1 1:2]")]
+    [InlineData("H[NaN:1 1:2]")]
+    [InlineData("H[1:1 1:2] 3")]
+    [InlineData("S()")]
+    [InlineData("S(1 2")]
+    [InlineData("x")]
+    public void A_damaged_saved_layout_changes_nothing(string saved)
+    {
+        var tree = Open(7, 8);
+        Assert.False(tree.Load(saved));
+        Assert.Equal("H[7 8]", Text(tree));
+    }
+
+    [Fact]
     public void A_window_whose_old_place_is_gone_opens_beside_the_focused_one()
     {
         var tree = Open(1, 2, 3); // H[1 V[2 3]]

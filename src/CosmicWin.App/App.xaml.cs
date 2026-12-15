@@ -210,6 +210,9 @@ public partial class App : Application
             // Start tracking and adopt the windows that already exist
             _windowTracker.Start(_monitorManager);
             _workspaceManager.AssignExistingWindows();
+            string layoutsPath = SavedLayouts.PathFor(Logger.GetDefaultLogPath(), IpcServer.PipeName);
+            if (SavedLayouts.Read(layoutsPath) is { } savedLayouts) _workspaceManager.RestoreLayouts(savedLayouts);
+            _layoutsPath = layoutsPath; // from here on the file may be replaced
 
             _workspaceManager.RetileRequested += Retile;
             _workspaceManager.DesktopChanged += OnDesktopChanged;
@@ -226,6 +229,7 @@ public partial class App : Application
             // Window captions change (browser tabs, documents): keep stack tabs current.
             _tabTitleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             _tabTitleTimer.Tick += (_, _) => RefreshStackTabs();
+            _tabTitleTimer.Tick += (_, _) => SaveLayouts(); // in case of a crash
             _tabTitleTimer.Start();
 
             RetileAll();
@@ -302,6 +306,7 @@ public partial class App : Application
 
         try
         {
+            SaveLayouts(); // before the windows go back to where they were
             _ipcServer?.Dispose();
             _messageHookSource?.Dispose();
             _instanceMutex?.Dispose();
@@ -419,6 +424,19 @@ public partial class App : Application
     }
 
     // ──────────────── Pause ────────────────
+
+    private string? _layoutsPath;
+    private string _savedLayouts = "";
+
+    /// <summary>Write the layouts to disk if they changed, for the next start.</summary>
+    private void SaveLayouts()
+    {
+        if (_layoutsPath == null) return;
+        string json = _workspaceManager.CaptureLayouts().ToJson();
+        if (json == _savedLayouts) return;
+        _savedLayouts = json;
+        SavedLayouts.Write(_layoutsPath, json);
+    }
 
     private void SetPaused(bool paused)
     {
