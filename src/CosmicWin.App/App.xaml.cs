@@ -518,6 +518,7 @@ public partial class App : Application
     /// <summary>The user grabbed a window by its title bar or border.</summary>
     private void OnWindowDragStart(IntPtr hwnd)
     {
+        _borderRenderer.HeldWindow = hwnd; // any window, tiled or not
         if (_paused || _shuttingDown) return;
         var ws = _workspaceManager.FindWorkspaceForWindow(hwnd);
         if (ws == null || !ws.Layout.Contains(hwnd)) return;
@@ -612,6 +613,7 @@ public partial class App : Application
     /// <summary>The user let go: keep the new size, or tile the window where it was dropped.</summary>
     private void OnWindowDragEnd(IntPtr hwnd)
     {
+        _borderRenderer.HeldWindow = IntPtr.Zero;
         bool tracked = _nativeDragHwnd == hwnd && hwnd != IntPtr.Zero;
         var gesture = tracked ? ReadDragGesture() : default;
         StopFollowingDrag();
