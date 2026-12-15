@@ -1,7 +1,7 @@
 # Screenshots and demo GIF
 
-The README has a commented-out "See it in action" block waiting for three files in this
-folder. They have to be captured on Windows, because the app cannot run under WSL.
+The README has no screenshots yet. These three files are the ones to add. They have to be
+captured on Windows, because the app cannot run under WSL.
 
 | File | What it shows | Size |
 |---|---|---|
@@ -25,5 +25,16 @@ folder. They have to be captured on Windows, because the app cannot run under WS
 ## Publishing
 
 1. Save the files here with the names above.
-2. In `README.md`, remove the `<!--` and `-->` lines around the "See it in action" block and
-   delete the "on the way" sentence under it.
+2. Add this to `README.md`, above "What works today":
+
+```markdown
+## See it in action
+
+<p align="center">
+  <img src="docs/screenshots/demo.gif" alt="Windows tiling automatically as they open" width="800">
+</p>
+
+| Auto-tiling | Workspaces |
+|---|---|
+| ![Four windows tiled with gaps](docs/screenshots/tiling.png) | ![A second workspace on the same monitor](docs/screenshots/workspaces.png) |
+```

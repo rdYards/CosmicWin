@@ -1,50 +1,20 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
-    <img src="assets/brand/logo-light.svg" alt="CosmicWin" width="420">
-  </picture>
+  <img src="assets/brand/social-preview.png" alt="CosmicWin: COSMIC-style tiling for Windows. No admin rights. No drivers. Your taskbar stays the same." width="800">
 </p>
-
-<p align="center"><strong>Tiling for Windows. Just tiling. Runs anywhere, enterprise PCs included.</strong></p>
 
 # CosmicWin
 
-**A tiling window manager for Windows 10 and 11 that only tiles.** It arranges your app
-windows side by side as they open and lets you move, resize, stack and swap them from the
-keyboard or by dragging. Everything else stays with Windows: the taskbar, the Start menu,
-virtual desktops, and every shortcut CosmicWin does not use.
+CosmicWin gives Windows 10 and 11 the feel of the [COSMIC desktop](https://system76.com/cosmic)
+while Windows stays the engine underneath. You get COSMIC's keyboard-driven tiling, with
+auto-tiling per workspace, window stacks, tree-aware move and swap, and drag-to-tile. It
+runs as an ordinary user process on any PC, including managed
+[enterprise machines](docs/MANAGED-MACHINES.md).
 
-**It runs wherever Windows runs, managed enterprise PCs included.** CosmicWin is an ordinary
-user process: no administrator rights, no drivers, no services, no changes to system
-settings. [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md) lists exactly what it
-touches, for you or for your IT department.
-
-The layout model and the default keys follow the tiling of the
-[COSMIC desktop](https://system76.com/cosmic), so it feels familiar if you tile on Linux.
-
-> **Status: early.** The tiling model below is implemented and its layout logic is
-> covered by tests, but the Windows side has had little real-world use yet.
+> **Status: early.** The tiling model below is implemented and its layout logic is covered by
+> tests, but the Windows side has had little real-world use yet.
 
 CosmicWin is an independent project. It is not affiliated with or endorsed by System76 or
 the COSMIC desktop.
-
-## See it in action
-
-<!--
-Screenshots and the demo GIF have to be captured on Windows; see docs/screenshots/README.md.
-Once the files exist, delete this comment's opening and closing lines to show them.
-
-<p align="center">
-  <img src="docs/screenshots/demo.gif" alt="Windows tiling automatically as they open" width="800">
-</p>
-
-| Auto-tiling | Workspaces |
-|---|---|
-| ![Four windows tiled with gaps](docs/screenshots/tiling.png) | ![A second workspace on the same monitor](docs/screenshots/workspaces.png) |
--->
-
-*Screenshots and a demo GIF are on the way; see
-[docs/screenshots/README.md](docs/screenshots/README.md) for how to capture them.*
 
 ## What works today
 
@@ -61,31 +31,31 @@ Once the files exist, delete this comment's opening and closing lines to show th
 - **Drag-to-tile**: drag a window by its title bar (or `SUPER`+drag anywhere on it) over
   another tile. A translucent preview shows where it will land: an edge splits that tile on
   that side, the middle swaps the two or adds the window to a stack.
-- **Workspaces are Windows' own virtual desktops**: the ones in Task View. Each desktop
+- **Workspaces based on Windows desktops**: the virtual desktops in Task View. Each one
   keeps its own layout per monitor, and CosmicWin follows whatever Windows does with them
   (`Win+Ctrl+←/→`, `Win+Tab`, touchpad gestures). `SUPER`+number jumps straight to a
   desktop. There is also a scratchpad overlay.
+- **Docking and undocking**: a monitor you plug in gets its own layout on every desktop. When
+  you unplug one, its windows move to a remaining monitor.
 - **Active-window border**, window rules, per-process exclusions.
 - **TOML config with live reload** (no settings GUI), and a small CLI over a per-user named pipe.
 - Elevated windows (Task Manager, admin terminals) are left alone, because Windows does not
   let an unelevated process move them.
 
-It deliberately does nothing else. The Windows taskbar, Start menu and system tray are left
-alone, a tap of the Windows key still opens Start, and any `Win+key` shortcut CosmicWin does
-not use itself (`Win+E`, `Win+V`, `Win+L`, `Win+Shift+S`, ...) goes to Windows as
-usual.
+The taskbar, Start menu and system tray are untouched. A tap of the Windows key still opens
+Start, and any `Win+key` shortcut CosmicWin does not use (`Win+E`, `Win+V`, `Win+L`,
+`Win+Shift+S`, ...) goes to Windows.
 
-The icon in the notification area (next to the clock) has a right-click menu with Pause
-tiling, Start at logon, Quit and a small **Settings** submenu for the things most often
-changed: tiling on the current workspace, gap size, animations, what `Win+number` does and
-which key resizes.
-Those clicks change just that value in the config file and keep your comments; everything
-else is set in the file itself.
+Right-click the tray icon to pause tiling, start at logon or quit. Start at logon stays set
+if you move the program's folder. The **Settings** submenu
+covers tiling on the current workspace, gap size, animations, what `Win+number` does and
+which key resizes. Each click changes one value in the config file and keeps your comments.
+Everything else is set in the file.
 
 ### Default shortcuts
 
-`SUPER` is the Windows key. The tiling keys follow the COSMIC desktop. Every shortcut can be
-changed in the config file; set one to `""` to hand the combination back to Windows.
+`SUPER` is the Windows key. You can change every shortcut in the config file. Set one to `""`
+to give the combination back to Windows.
 
 | Shortcut | Action |
 |---|---|
@@ -114,20 +84,23 @@ changed in the config file; set one to `""` to hand the combination back to Wind
 In a stack, `SUPER + ←/→` walks the tabs before leaving the stack, and
 `SUPER + SHIFT + ←/→` reorders them. Clicking a tab brings that window to the front.
 
-Differences from COSMIC that come from Windows itself:
+If CosmicWin crashes or is killed while windows are on the scratchpad, start it again. It
+picks them back up, and quitting normally puts every window back.
 
-- COSMIC also binds `SUPER + H/J/K/L`. Windows reserves `Win+L` for locking the PC and does
-  not let programs take it over, so only the arrow keys are bound.
+Windows forces a few differences from COSMIC:
+
+- COSMIC also binds `SUPER + H/J/K/L`. Windows keeps `Win+L` for locking the PC, so only the
+  arrow keys are bound.
 - `SUPER + S` and `SUPER + X` replace Windows Search and the Win+X quick menu. Search is
   still one tap of the Windows key away; the quick menu is a right-click on Start.
 - Workspaces are Windows virtual desktops, so a workspace covers all monitors at once
   (COSMIC can give each monitor its own), and switching plays Windows' slide animation.
-  Windows has no way for a program to move another program's window between desktops:
-  `SUPER + SHIFT + number` does it by hiding the window for a moment while the desktop
-  changes. A window can always be moved in Task View (`Win+Tab`) as well.
-- `SUPER + R` replaces the Run dialog, which is also in that right-click menu. If you would
-  rather keep `Win+R`, pick another resize key under **Settings** in the tray menu
-  (`Win+Z` or `Win+J`), or set any key you like in the config file.
+  Windows gives programs no way to move another program's window between desktops, so
+  `SUPER + SHIFT + number` hides the window for a moment while the desktop changes. You can
+  also move windows in Task View (`Win+Tab`).
+- `SUPER + R` replaces the Run dialog, which is also in the Start right-click menu. To keep
+  `Win+R`, pick `Win+Z` or `Win+J` as the resize key under **Settings** in the tray menu, or
+  set any other key in the config file.
 
 ### Configuration
 
@@ -155,20 +128,7 @@ The zip contains:
 Programs are named by process name and window class, never by window title. Your
 user-folder path, account name and PC name are replaced by placeholders.
 
-### Everyday behaviour
-
-- **First start**: nothing to set up. The windows you have open are tiled, and a
-  notification lists the essentials. Starting it a second time just tells you it is
-  already running.
-- **Docking and undocking**: a monitor that is plugged in gets its own layout on every
-  desktop; when one is removed its windows move to a remaining monitor.
-- **Start at logon**: tick it in the tray menu. It stays set, and follows the folder if you
-  move the program.
-- **If it is ever killed** (Task Manager, a crash) while windows are parked on the
-  scratchpad, start it again: it picks those windows back up, and quitting normally puts
-  every window back. Windows on other virtual desktops are simply where Windows keeps them.
-
-## Getting it
+## Get started
 
 Download from the [Releases](https://github.com/rdYards/CosmicWin/releases) page, or build
 it yourself (next section):
@@ -184,6 +144,8 @@ it yourself (next section):
   (GitHub sign-in required).
 
 A portable folder can be unpacked anywhere under your user profile; run `CosmicWin.exe`.
+On first start your open windows are tiled and a notification lists the essentials.
+
 The builds are not code-signed, so Windows SmartScreen may ask for confirmation the first time, and a PC
 with application allow-listing may refuse to run them; see
 [docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md). The same page tells IT departments
@@ -207,23 +169,11 @@ it by policy and how to verify a download. Security problems: [SECURITY.md](SECU
 
 ### Layout tests from WSL / Linux
 
-The tiling maths has no Windows dependency, so the fast test loop runs anywhere:
+The tiling maths has no Windows dependency, so its tests also run on Linux:
 
 ```bash
 scripts/test.sh           # layout unit + invariant tests
 scripts/build.sh          # compile the whole solution (the app itself only runs on Windows)
-```
-
-## Architecture
-
-```
-src/
-├── CosmicWin.Layout/   Pure tiling tree and geometry. No Win32, fully unit-tested.
-├── CosmicWin.Core/     Win32 side: hooks, window tracking, workspaces, config, IPC.
-└── CosmicWin.App/      WPF entry point and windows.
-tests/
-├── CosmicWin.Layout.Tests/   Example, snapshot and randomized invariant tests (any OS).
-└── CosmicWin.Core.Tests/     Windows-only tests.
 ```
 
 ## Credits
@@ -233,13 +183,3 @@ tests/
 - The tiling model follows the [COSMIC desktop](https://github.com/pop-os/cosmic-comp) by
   System76.
 - Window-management techniques borrowed from [Komorebi](https://github.com/LGUG2Z/komorebi).
-
-## Branding
-
-The logo and icon live in [assets/brand](assets/brand) and are generated by
-`scripts/brand.py`. See [assets/brand/README.md](assets/brand/README.md) for the palette and
-usage notes.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
