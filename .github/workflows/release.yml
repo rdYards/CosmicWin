@@ -1,39 +1,271 @@
-# Pushing a tag like v2.0.0 builds, tests and attaches two portable zips to a DRAFT
-# release: review it on GitHub and publish it by hand.
+# Pushing a version tag (v2.1.0, v2.1.0-beta.1) releases that commit:
+#   validate -> build and test on Windows -> attest, draft, publish -> offer it to winget.
+# Run it by hand (Actions > Release > Run workflow) for a dry run: everything is built and
+# kept as a workflow artifact, nothing is published. See docs/RELEASING.md.
 name: Release
+
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write   # create the draft release; nothing else
+  contents: read
+
+concurrency:
+  # One release at a time: a per-tag group would let an older release publish after a newer
+  # one and take over GitHub's "latest" pointer.
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: windows-latest
+  validate:
+    name: Validate the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      core: ${{ steps.release.outputs.core }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+      dry_run: ${{ steps.release.outputs.dry_run }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check tag, version, ancestry, order and changelog
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          declared="$(sed -nE "s:.*<Version[^>]*>([0-9]+\.[0-9]+\.[0-9]+)</Version>.*:\1:p" Directory.Build.props)"
+          [[ "$declared" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "No X.Y.Z <Version> in Directory.Build.props" >&2; exit 1; }
+
+          if [[ "$REF_TYPE" != tag ]]; then
+            echo "Dry run of $GITHUB_SHA: building everything, publishing nothing."
+            {
+              echo "tag="; echo "version=$declared-dryrun.$GITHUB_RUN_NUMBER"; echo "core=$declared"
+              echo "prerelease=true"; echo "dry_run=true"; echo "sha=$GITHUB_SHA"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          tag="$REF_NAME"
+          if [[ ! "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]]; then
+            echo "Tag '$tag' is not vX.Y.Z or vX.Y.Z-(alpha|beta|rc).N" >&2; exit 1
+          fi
+          version="${tag#v}"; core="${BASH_REMATCH[1]}"
+          prerelease=false; [[ "$version" == *-* ]] && prerelease=true
+
+          if [[ "$core" != "$declared" ]]; then
+            echo "Tag says $core but Directory.Build.props says $declared. Bump <Version> first." >&2; exit 1
+          fi
+
+          tag_sha="$(git rev-parse "${tag}^{commit}")"
+          [[ "$tag_sha" == "$GITHUB_SHA" ]] || { echo "The workflow revision is not the tagged commit." >&2; exit 1; }
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$tag_sha" origin/main || { echo "Releases must point to a commit on main." >&2; exit 1; }
+
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "A release already exists for $tag; refusing to replace it." >&2; exit 1
+          fi
+
+          # Must be newer than everything already published. "~" makes sort -V order
+          # 2.1.0~beta.1 before 2.1.0, as semantic versioning requires.
+          newest="$( { gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+                         --jq '.[] | select(.draft == false) | .tag_name'; echo "$tag"; } |
+                     sed -E 's/^v//; s/-/~/' | sort -V | tail -1 | sed 's/~/-/')"
+          [[ "$newest" == "$version" ]] || { echo "$version is not newer than the published $newest." >&2; exit 1; }
+
+          grep -qF "## [$version] - " CHANGELOG.md || { echo "CHANGELOG.md has no '## [$version] - <date>' section." >&2; exit 1; }
+
+          {
+            echo "tag=$tag"; echo "version=$version"; echo "core=$core"
+            echo "prerelease=$prerelease"; echo "dry_run=false"; echo "sha=$tag_sha"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build, test and package
+    needs: validate
+    # Runs the project's and its dependencies' build and test code, so it gets a read-only
+    # token and no secrets. A fixed image keeps the toolchain from changing under a release.
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      CORE_VERSION: ${{ needs.validate.outputs.core }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - run: dotnet build CosmicWin.sln -c Release --nologo
-      - run: dotnet test CosmicWin.sln -c Release --no-build --nologo
+      - name: Build and test
+        shell: pwsh
+        run: |
+          dotnet build CosmicWin.sln -c Release --nologo "-p:Version=$env:VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+          dotnet test CosmicWin.sln -c Release --no-build --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
       - name: Publish portable builds
         shell: pwsh
         run: |
           $proj = 'src\CosmicWin.App\CosmicWin.App.csproj'
-          $tag  = '${{ github.ref_name }}'
           # Small: needs the .NET 11 Desktop Runtime on the PC
-          dotnet publish $proj -c Release -r win-x64 --self-contained:false -p:PublishReadyToRun=true -o out\fd\CosmicWin --nologo
+          dotnet publish $proj -c Release -r win-x64 --self-contained:false -p:PublishReadyToRun=true "-p:Version=$env:VERSION" -o out\fd\CosmicWin --nologo
           if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
           # Large: brings its own runtime, nothing to install
-          dotnet publish $proj -c Release -r win-x64 --self-contained:true -p:PublishReadyToRun=true -o out\sc\CosmicWin --nologo
+          dotnet publish $proj -c Release -r win-x64 --self-contained:true -p:PublishReadyToRun=true "-p:Version=$env:VERSION" -o out\sc\CosmicWin --nologo
           if ($LASTEXITCODE -ne 0) { throw 'publish failed' }
-          Compress-Archive out\fd\CosmicWin "CosmicWin-$tag-win-x64.zip"
-          Compress-Archive out\sc\CosmicWin "CosmicWin-$tag-win-x64-self-contained.zip"
-          Get-FileHash *.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
-      - name: Create draft release
+
+          $stamped = (Get-Item out\sc\CosmicWin\CosmicWin.exe).VersionInfo.ProductVersion
+          if ($stamped -ne $env:VERSION) { throw "CosmicWin.exe reports '$stamped', expected '$env:VERSION'" }
+
+          New-Item -ItemType Directory release | Out-Null
+          Compress-Archive out\fd\CosmicWin "release\CosmicWin-$env:VERSION-win-x64.zip"
+          Compress-Archive out\sc\CosmicWin "release\CosmicWin-$env:VERSION-win-x64-self-contained.zip"
+      - name: Build the per-user installer
         shell: pwsh
+        run: |
+          # Inno Setup ships with the runner image. It is deliberately not downloaded here:
+          # an unpinned compiler fetched at release time could alter the installer.
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 is not on this runner image; see docs/RELEASING.md' }
+          Write-Host "Inno Setup $((Get-Item $iscc).VersionInfo.ProductVersion)"
+          & $iscc /Qp "/DAppVersion=$env:VERSION" "/DNumericVersion=$env:CORE_VERSION" `
+            "/DSourceDir=$PWD\out\sc\CosmicWin" "/DOutputDir=$PWD\release" installer\cosmicwin.iss
+          if ($LASTEXITCODE -ne 0) { throw 'installer build failed' }
+          if (-not (Test-Path "release\CosmicWin-Setup-$env:VERSION.exe")) { throw 'installer was not created' }
+      - name: Check the installer installs and uninstalls without elevation
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'cosmicwin-install-test'
+          $setup = Start-Process "release\CosmicWin-Setup-$env:VERSION.exe" -Wait -PassThru `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$dir`""
+          if ($setup.ExitCode -ne 0) { throw "setup exited with $($setup.ExitCode)" }
+          if (-not (Test-Path "$dir\CosmicWin.exe")) { throw 'CosmicWin.exe was not installed' }
+          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+            Where-Object DisplayName -eq 'CosmicWin'
+          if (-not $entry) { throw 'no per-user uninstall entry' }
+          if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+              Where-Object DisplayName -eq 'CosmicWin') { throw 'the installer wrote a machine-wide entry' }
+          $un = Start-Process (Get-ChildItem "$dir\unins*.exe")[0].FullName -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          if ($un.ExitCode -ne 0) { throw "uninstall exited with $($un.ExitCode)" }
+          if (Test-Path "$dir\CosmicWin.exe") { throw 'uninstall left CosmicWin.exe behind' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.validate.outputs.sha }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Attest and publish
+    needs: [validate, build]
+    if: needs.validate.outputs.dry_run == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The only job that can write to the repository. It runs no code from the repository:
+    # it reads CHANGELOG.md and uploads what the build job produced. The environment lets
+    # the repository restrict it to version tags and require an approval.
+    environment: release
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+      PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.validate.outputs.sha }}
+          path: release-artifacts
+      - name: Write checksums
+        run: |
+          set -euo pipefail
+          cd release-artifacts
+          test -f "CosmicWin-Setup-$RELEASE_VERSION.exe"
+          test -f "CosmicWin-$RELEASE_VERSION-win-x64.zip"
+          test -f "CosmicWin-$RELEASE_VERSION-win-x64-self-contained.zip"
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-artifacts/*
+      - name: Create the draft with every asset
+        id: create_release
+        run: |
+          set -euo pipefail
+          # The curated changelog section leads; GitHub appends the list of changes.
+          awk -v v="$RELEASE_VERSION" '
+            index($0, "## [" v "] - ") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+          flags=(--draft --verify-tag --notes-file "$RUNNER_TEMP/notes.md" --generate-notes --title "CosmicWin $RELEASE_VERSION")
+          [[ "$PRERELEASE" == true ]] && flags+=(--prerelease)
+          gh release create "$RELEASE_TAG" release-artifacts/* "${flags[@]}"
+      - name: Publish the completed release
+        run: |
+          set -euo pipefail
+          if [[ "$PRERELEASE" == true ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$RELEASE_TAG" --draft=false --latest
+          fi
+      - name: Remove an incomplete draft
+        if: failure() && steps.create_release.outcome != 'skipped'
+        run: |
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq .draft 2>/dev/null)" == "true" ]]; then
+            gh release delete "$RELEASE_TAG" --yes
+          fi
+
+  winget:
+    name: Offer the installer to winget
+    needs: [validate, publish]
+    # Stable versions only, and only once the package exists in winget (docs/RELEASING.md).
+    if: needs.validate.outputs.prerelease == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # WINGET_TOKEN belongs in the "release" environment, not in the repository's secrets,
+    # so that no other workflow or branch can read it.
+    environment: release
+    permissions: {}
+    steps:
+      - name: Open a winget pull request for this version
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create '${{ github.ref_name }}' (Get-ChildItem *.zip).FullName SHA256SUMS.txt --draft --generate-notes --title 'CosmicWin ${{ github.ref_name }}'
+          # A token for an account with a fork of microsoft/winget-pkgs; komac pushes there.
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GITHUB_TOKEN" ]]; then
+            echo "::notice::WINGET_TOKEN is not set; this release is not submitted to winget."
+            exit 0
+          fi
+          archive="$RUNNER_TEMP/komac.tar.gz"
+          curl -fsSL -o "$archive" \
+            https://github.com/russellbanks/Komac/releases/download/v2.17.2/komac-2.17.2-x86_64-unknown-linux-gnu.tar.gz
+          echo "b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" komac
+          release="https://github.com/$GITHUB_REPOSITORY/releases"
+          "$RUNNER_TEMP/komac" update rdYards.CosmicWin --version "$RELEASE_VERSION" \
+            --urls "$release/download/$RELEASE_TAG/CosmicWin-Setup-$RELEASE_VERSION.exe" \
+            --release-notes-url "$release/tag/$RELEASE_TAG" --submit
