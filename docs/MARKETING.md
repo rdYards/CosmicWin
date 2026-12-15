@@ -1,7 +1,7 @@
 # CosmicWin marketing copy
 
 Draft copy for the repo page, release notes and announcement posts. Every feature named
-here is marked "Done" in the README roadmap; keep it that way when adding lines.
+here is listed under "What works today" in the README; keep it that way when adding lines.
 
 ## Tagline
 

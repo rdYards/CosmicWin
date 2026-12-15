@@ -41,22 +41,6 @@ Once the files exist, delete this comment's opening and closing lines to show th
 *Screenshots and a demo GIF are on the way; see
 [docs/screenshots/README.md](docs/screenshots/README.md) for how to capture them.*
 
-## Roadmap
-
-| | COSMIC behaviour | State |
-|---|---|---|
-| 1 | Unelevated operation, safe on managed PCs | Done |
-| 2 | Tiling maths in a pure, unit-tested library | Done |
-| 3 | Slim down: tiling only, the Windows taskbar and Start menu stay in charge | Done |
-| 4 | N-ary tiling tree (groups with any number of children) | Done |
-| 5 | Per-workspace auto-tile toggle with floating exceptions | Done |
-| 6 | Stacks: several windows tabbed in one tile | Done |
-| 7 | Tree-aware focus, move and swap, orientation toggle | Done |
-| 8 | Drag-to-tile with drop-zone hints and an active-window hint | Done |
-| 9 | COSMIC keybindings as the defaults | Done |
-| 10 | Rename code, executable and config folder to CosmicWin | Done |
-| 11 | Daily use on a managed PC, first tagged release | Planned |
-
 ## What works today
 
 - **Automatic tiling**: each new window splits the focused tile along its longer side.
