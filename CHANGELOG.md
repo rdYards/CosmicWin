@@ -27,6 +27,9 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
   and dropping it close to the edge of a group puts it beside the whole group.
 - A minimized, floating or fullscreen window goes back to its old place and size.
 - A window sent to the next monitor lands on the side it comes from.
+- While CosmicWin tiles, Windows no longer snaps windows dragged to the edge of the screen: its
+  preview covered CosmicWin's. Pausing or quitting switches it back on.
+- Moving tiles with the keyboard is animated when animations are on (tray menu, Settings).
 - The drop preview looks like Windows' own snap preview, light or dark, tinted with the
   border colour. It shows exactly the area the window will get, and an icon when it will
   be stacked.
@@ -40,6 +43,7 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 ### Fixed
 
 - The drop preview did not show up when a window was dragged by its title bar without `Win`.
+  Pressing `Win` during such a drag no longer opens the Start menu.
 - Shortcuts kept working for only two seconds while `Win` stayed held; after that the
   key went to the program in front and `Win` had to be pressed again.
 - The active-window border no longer covers context menus, popouts and dialogs.
@@ -49,6 +53,7 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 - A `Win`+click could reach the program in front, which then selected things, started its own
   drag or treated the button as held until another one was pressed. CosmicWin took too long
   to answer Windows; it now answers at once and does the work afterwards.
+- Resizing only changes the windows that touch the border. Everything else stays in place.
 - Closing a window gives its space back to the window it was split from, and a new window
   opens beside the one that had the focus instead of the largest one. Windows that have
   nothing to do with the change keep their size.

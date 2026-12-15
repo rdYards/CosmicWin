@@ -60,5 +60,11 @@ across monitors. `cosmicwinctl` cannot hold a key, so `dispatch swapwindow` is c
 
 - **Groups cannot be selected.** COSMIC has `Super+U` to select the group around a window and
   move, swap or stack it as one. Windows can only give the focus to a window.
+- **Resizing beside a group.** When the border belongs to a group further out, COSMIC scales
+  everything in the groups on both sides, so the window also shifts. CosmicWin only changes
+  the windows that touch the border.
+- **Swapping across workspaces.** COSMIC lets you change workspace while `Super+X` is held.
+  Windows does not let a program move another program's window to a different desktop, so
+  swaps stay on the desktop in view.
 - **Smallest sizes.** COSMIC stops resizing at 360 by 240 pixels, CosmicWin at 5% of the group.
 - **Workspaces.** Moving past the edge of the screen never changes the virtual desktop.
