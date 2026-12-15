@@ -32,6 +32,15 @@ public sealed class BorderRenderer : IDisposable
     private int _lastRegionW;
     private int _lastRegionH;
 
+    // Following every event of a window that is being dragged takes longer than Windows needs
+    // to send the next one, and then this thread gets to nothing else until the drag is over.
+    private const long MinUpdateMs = 16;
+    private long _lastUpdateTick;
+    private bool _updateQueued;
+
+    /// <summary>The outlined window moved or changed size. Raised for every event: keep it cheap.</summary>
+    public event Action<IntPtr>? TrackedWindowMoved;
+
     // Set by Hide: stay away until TrackWindow is called again.
     private bool _hidden;
 
@@ -201,7 +210,23 @@ public sealed class BorderRenderer : IDisposable
         if (hwnd != _trackedHwnd || _trackedHwnd == IntPtr.Zero) return;
         if (idObject != NativeMethods.OBJID_WINDOW) return;
 
-        UpdateBorderPositionDirect();
+        TrackedWindowMoved?.Invoke(hwnd);
+
+        if (Environment.TickCount64 - _lastUpdateTick >= MinUpdateMs)
+        {
+            UpdateBorderPositionDirect();
+            _lastUpdateTick = Environment.TickCount64;
+        }
+        else if (!_updateQueued)
+        {
+            _updateQueued = true; // the last event counts too
+            _borderWindow?.Dispatcher.BeginInvoke(() =>
+            {
+                _updateQueued = false;
+                if (!_hidden) UpdateBorderPositionDirect();
+                _lastUpdateTick = Environment.TickCount64;
+            });
+        }
     }
 
     /// <summary>

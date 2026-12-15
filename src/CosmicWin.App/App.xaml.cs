@@ -35,6 +35,8 @@ public partial class App : Application
     private NativeMethods.RECT _nativeDragStart;
     private DragGesture _nativeDragGesture;
     private int _nativeDragPreviews;
+    private long _lastNativePreviewTick;
+    private bool _dragSnappingOff;
     private bool _tabRefreshQueued;
     private WindowRuleEngine _windowRuleEngine = null!;
     private IpcServer _ipcServer = null!;
@@ -228,6 +230,7 @@ public partial class App : Application
             _borderRenderer = new BorderRenderer();
             ApplyTheme(config);
             _borderRenderer.Start();
+            _borderRenderer.TrackedWindowMoved += OnTrackedWindowMoved;
 
             // Mouse hook (Super + left drag = drag-to-tile, Super + right drag = resize)
             _mouseHook = new MouseHook(_windowTracker, _workspaceManager, _tilingEngine, _monitorManager, _dragTile);
@@ -527,10 +530,19 @@ public partial class App : Application
     {
         if (_nativeDragHwnd == IntPtr.Zero || ReadDragGesture().Kind != DragKind.Move
             || !NativeMethods.GetCursorPos(out var pt)) return;
-        // Win pressed along the way: letting go of it must not open the Start menu.
-        if (KeyboardHook.IsSuperHeld) KeyboardHook.NoteSuperUsed();
+        _lastNativePreviewTick = Environment.TickCount64;
         _dragTile.Preview(_nativeDragHwnd, pt.X, pt.Y);
         _nativeDragPreviews++;
+    }
+
+    /// <summary>
+    /// The events of the moving window itself carry the preview: they arrive when nothing
+    /// else does. The pointer and the timer add the last bit after the window stops.
+    /// </summary>
+    private void OnTrackedWindowMoved(IntPtr hwnd)
+    {
+        if (hwnd == _nativeDragHwnd && Environment.TickCount64 - _lastNativePreviewTick >= 16)
+            PreviewNativeDrag();
     }
 
     private void StopFollowingDrag()

@@ -838,11 +838,9 @@ public sealed class WindowTracker : IDisposable
 
             if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
             {
-                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-                {
-                    try { WindowMoveSizeStart?.Invoke(hwnd); }
-                    catch (Exception ex) { Logger.Instance.Error("Error in WindowMoveSizeStart handler", ex); }
-                });
+                // At once: the events of the moving window follow on its heels, and anything
+                // queued behind them may have to wait until the drag is over.
+                WindowMoveSizeStart?.Invoke(hwnd);
                 return;
             }
 

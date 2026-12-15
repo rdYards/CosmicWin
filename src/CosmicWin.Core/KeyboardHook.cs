@@ -373,13 +373,15 @@ public sealed class KeyboardHook : IDisposable
                 {
                     if (isKeyDown)
                     {
-                        if (!_winDown) _winChordUsed = false; // fresh press (ignore auto-repeat)
+                        // Fresh press (ignore auto-repeat). Pressed while dragging something
+                        // with the mouse it is no tap, and must not open the Start menu.
+                        if (!_winDown) _winChordUsed = IsMouseButtonDown();
                         _winDown = true;
                         return (IntPtr)1; // Hold the Win key back until we know how it is used
                     }
                     else if (isKeyUp)
                     {
-                        bool wasTap = _winDown && !_winChordUsed;
+                        bool wasTap = _winDown && !_winChordUsed && !IsMouseButtonDown();
                         _winDown = false;
                         _lockRequested = false;
                         _heldCombos.Clear(); // All Super+X combos are now invalid
@@ -591,6 +593,10 @@ public sealed class KeyboardHook : IDisposable
         if (_altDown) mods |= KeybindParser.Modifiers.Alt;
         return mods;
     }
+
+    private static bool IsMouseButtonDown() =>
+        (NativeMethods.GetAsyncKeyState(NativeMethods.VK_LBUTTON) & 0x8000) != 0
+        || (NativeMethods.GetAsyncKeyState(NativeMethods.VK_RBUTTON) & 0x8000) != 0;
 
     private static bool IsModifierKey(int vk)
     {

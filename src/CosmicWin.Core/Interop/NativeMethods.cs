@@ -164,6 +164,11 @@ public static class NativeMethods
     public const uint SPI_GETFOREGROUNDLOCKTIMEOUT = 0x2000;
     public const uint SPI_SETFOREGROUNDLOCKTIMEOUT = 0x2001;
     public const uint SPIF_SENDCHANGE = 0x0002;
+    private const uint SPI_GETDOCKMOVING = 0x0090;
+    private const uint SPI_SETDOCKMOVING = 0x0091;
+
+    public const int VK_LBUTTON = 0x01;
+    public const int VK_RBUTTON = 0x02;
 
     // SendInput constants
     public const uint INPUT_MOUSE = 0;
