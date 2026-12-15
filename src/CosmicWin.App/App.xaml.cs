@@ -39,6 +39,8 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     /// <summary>Windows' ForegroundLockTimeout before CosmicWin set it to 0; put back on exit.</summary>
     private uint? _savedForegroundLockTimeout;
+    /// <summary>What the administrator has switched off (Software\Policies\CosmicWin).</summary>
+    private static Policy AdminPolicy => Policy.Current;
 
     // Set as soon as shutdown begins: guards queued BeginInvoke handlers.
     private volatile bool _shuttingDown;
@@ -139,6 +141,11 @@ public partial class App : Application
                     break;
                 }
             }
+            if (configPath != null && AdminPolicy.DisableConfigOverride)
+            {
+                Logger.Instance.Info("Policy DisableConfigOverride: --config ignored");
+                configPath = null;
+            }
             _configManager = new ConfigManager(configPath);
             var config = _configManager.Load();
             Logger.Instance.Info($"Config loaded from: {_configManager.ConfigPath}");
@@ -183,7 +190,7 @@ public partial class App : Application
 
             // Keyboard hook (must be installed on the UI thread)
             _keyboardHook = new KeyboardHook();
-            KeybindRegistrar.Register(_keyboardHook, _dispatcher, config, Panic);
+            KeybindRegistrar.Register(_keyboardHook, _dispatcher, config, Panic, AdminPolicy);
             _keyboardHook.Install();
 
             // Start tracking and adopt the windows that already exist
@@ -217,13 +224,28 @@ public partial class App : Application
             _mouseHook.Install();
 
             _ipcHandler = new IpcCommandHandler(_dispatcher, _windowTracker, ReloadConfig);
-            _ipcServer = new IpcServer(HandleIpcCommandAsync);
-            _ipcServer.Start();
+            if (AdminPolicy.DisableIpc)
+            {
+                Logger.Instance.Info("Policy DisableIpc: command pipe not opened");
+            }
+            else
+            {
+                _ipcServer = new IpcServer(HandleIpcCommandAsync);
+                _ipcServer.Start();
+            }
 
             CreateTrayIcon();
 
             // A dev instance must not point the logon entry at a debug build.
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("COSMICWIN_INSTANCE")))
+            if (AdminPolicy.DisableAutostart)
+            {
+                if (AutostartManager.IsEnabled())
+                {
+                    Logger.Instance.Info("Policy DisableAutostart: removing the logon entry");
+                    AutostartManager.Disable();
+                }
+            }
+            else if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("COSMICWIN_INSTANCE")))
                 AutostartManager.SyncAtStartup(config.General.Autostart);
 
             if (_configManager.LoadError != null)
@@ -611,7 +633,7 @@ public partial class App : Application
         {
             try
             {
-                KeybindRegistrar.Register(_keyboardHook, _dispatcher, config, Panic);
+                KeybindRegistrar.Register(_keyboardHook, _dispatcher, config, Panic, AdminPolicy);
                 _animationEngine.UpdateFromConfig(config.Animations);
                 RegisterBeziers(config);
                 LoadWindowRules(config);

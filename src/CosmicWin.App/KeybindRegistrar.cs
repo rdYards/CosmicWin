@@ -9,7 +9,7 @@ public static class KeybindRegistrar
     /// <summary>Always-on escape hatch: exit and restore all windows. Not configurable.</summary>
     public const string PanicShortcut = "CTRL+ALT+SHIFT+Q";
 
-    public static void Register(KeyboardHook hook, WindowDispatcher d, CosmicWinConfig config, Action onPanic)
+    public static void Register(KeyboardHook hook, WindowDispatcher d, CosmicWinConfig config, Action onPanic, Policy policy)
     {
         hook.ClearRegistrations();
         hook.RegisterFromConfig(config);
@@ -58,15 +58,23 @@ public static class KeybindRegistrar
         hook.RegisterKeybind(kb.ToggleSpecialWorkspace, d.ToggleSpecialWorkspace);
         hook.RegisterKeybind(kb.MoveToSpecialWorkspace, d.MoveToSpecialWorkspace);
 
-        // Launchers
-        hook.RegisterKeybind(kb.LaunchTerminal, d.LaunchTerminal);
-        foreach (var entry in config.Launch)
+        // Launchers: the only way CosmicWin starts other programs. Left unbound under the
+        // DisableLaunch policy, so those key combinations keep reaching Windows.
+        if (policy.DisableLaunch)
         {
-            var cmd = entry.Command;
-            var args = entry.Args;
-            hook.RegisterKeybind(entry.Shortcut, () => d.LaunchProgram(cmd, args));
-            // Arguments stay out of the log: they can hold tokens or server names.
-            Logger.Instance.Debug($"Registered custom launch: {entry.Shortcut} → {cmd}");
+            Logger.Instance.Info($"Policy DisableLaunch: terminal shortcut and {config.Launch.Count} [[launch]] shortcut(s) not registered");
+        }
+        else
+        {
+            hook.RegisterKeybind(kb.LaunchTerminal, d.LaunchTerminal);
+            foreach (var entry in config.Launch)
+            {
+                var cmd = entry.Command;
+                var args = entry.Args;
+                hook.RegisterKeybind(entry.Shortcut, () => d.LaunchProgram(cmd, args));
+                // Arguments stay out of the log: they can hold tokens or server names.
+                Logger.Instance.Debug($"Registered custom launch: {entry.Shortcut} → {cmd}");
+            }
         }
 
         // Registered last so no config entry can override it.

@@ -7,6 +7,13 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+### Added
+
+- Administrator policy: DWORD values under `Software\Policies\CosmicWin` (HKLM or HKCU)
+  switch off program launching (`DisableLaunch`), the command pipe (`DisableIpc`), start at
+  sign-in (`DisableAutostart`) and alternative config locations (`DisableConfigOverride`).
+  CosmicWin only reads them; the log's session header lists the ones in force.
+
 ### Changed
 
 - The arguments of `[[launch]]` entries are no longer written to the log, and are removed

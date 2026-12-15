@@ -44,8 +44,16 @@ public sealed class ConfigManager : IDisposable
     /// 3. cosmicwin.toml next to the executable
     /// 4. Default: %APPDATA%\CosmicWin\cosmicwin.toml
     /// </summary>
-    private static string ResolveConfigPath()
+    private static string ResolveConfigPath() => ResolveConfigPath(Policy.Current);
+
+    public static string ResolveConfigPath(Policy policy)
     {
+        if (policy.DisableConfigOverride)
+        {
+            Logger.Instance.Info("Policy DisableConfigOverride: using the config file in %APPDATA% only");
+            return GetDefaultConfigPath();
+        }
+
         // Check environment variable
         var envPath = Environment.GetEnvironmentVariable("COSMICWIN_CONFIG");
         if (!string.IsNullOrWhiteSpace(envPath) && (File.Exists(envPath) || Directory.Exists(Path.GetDirectoryName(envPath))))
