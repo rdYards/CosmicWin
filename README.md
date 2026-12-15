@@ -181,7 +181,9 @@ it yourself (next section):
 A portable folder can be unpacked anywhere under your user profile; run `CosmicWin.exe`.
 The builds are not code-signed, so Windows SmartScreen may ask for confirmation the first time, and a PC
 with application allow-listing may refuse to run them; see
-[docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md).
+[docs/MANAGED-MACHINES.md](docs/MANAGED-MACHINES.md). The same page tells IT departments
+what the program does to a PC, how to deploy it machine-wide (`/ALLUSERS`), how to restrict
+it by policy and how to verify a download. Security problems: [SECURITY.md](SECURITY.md).
 
 ## Building
 

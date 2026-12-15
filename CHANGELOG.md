@@ -16,6 +16,9 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 - For IT deployment, the installer accepts `/ALLUSERS` from an elevated deployment tool and
   then installs under Program Files for every user. Run normally it is per-user as before
   and never asks for administrator rights.
+- Releases include a software bill of materials (`CosmicWin-<version>.spdx.json`).
+- `docs/MANAGED-MACHINES.md` now lists every system call that touches other programs, what
+  monitoring software will see, and how to deploy, restrict and allow-list CosmicWin.
 
 ### Changed
 
