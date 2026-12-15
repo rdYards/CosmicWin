@@ -287,7 +287,8 @@ public sealed class WorkspaceManager
             if (back.Count > 0 && saved.AutoTiling == AutoTiling) ws.TilingEnabled = from.Tiling;
             restored += back.Count;
         }
-        Logger.Instance.Info($"Layouts of the previous run: {restored} window(s) put back");
+        Logger.Instance.Info($"Layouts of the previous run: {restored} of {saved.Workspaces.Sum(ws => ws.Windows.Count)} window(s) put back, " +
+                             $"on {saved.Workspaces.Select(ws => ws.Desktop).Distinct().Count()} desktop(s)");
     }
 
     private static uint ProcessIdOf(IntPtr hwnd)

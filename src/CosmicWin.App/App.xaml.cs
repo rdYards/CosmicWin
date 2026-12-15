@@ -209,10 +209,12 @@ public partial class App : Application
             _keyboardHook.Install();
 
             // Start tracking and adopt the windows that already exist
+            string layoutsPath = SavedLayouts.PathFor(Logger.GetDefaultLogPath(), IpcServer.PipeName);
+            var savedLayouts = SavedLayouts.Read(layoutsPath);
+            if (savedLayouts != null) _windowTracker.KnownWindows = savedLayouts.WindowsStillOpen();
             _windowTracker.Start(_monitorManager);
             _workspaceManager.AssignExistingWindows();
-            string layoutsPath = SavedLayouts.PathFor(Logger.GetDefaultLogPath(), IpcServer.PipeName);
-            if (SavedLayouts.Read(layoutsPath) is { } savedLayouts) _workspaceManager.RestoreLayouts(savedLayouts);
+            if (savedLayouts != null) _workspaceManager.RestoreLayouts(savedLayouts);
             _layoutsPath = layoutsPath; // from here on the file may be replaced
 
             _workspaceManager.RetileRequested += Retile;

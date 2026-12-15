@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using CosmicWin.Core.Interop;
 
 namespace CosmicWin.Core;
 
@@ -20,6 +21,12 @@ public sealed record SavedLayouts
 
     public static string PathFor(string logPath, string instanceName) =>
         Path.Combine(Path.GetDirectoryName(logPath)!, $"layouts-{instanceName}.json");
+
+    /// <summary>The saved windows that still exist and belong to the same process.</summary>
+    public HashSet<IntPtr> WindowsStillOpen() => Workspaces.SelectMany(ws => ws.Windows)
+        .Where(w => NativeMethods.GetWindowThreadProcessId((IntPtr)w.Handle, out uint pid) != 0 && pid == w.ProcessId)
+        .Select(w => (IntPtr)w.Handle)
+        .ToHashSet();
 
     public string ToJson() => JsonSerializer.Serialize(this);
 

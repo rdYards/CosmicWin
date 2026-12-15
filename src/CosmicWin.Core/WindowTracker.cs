@@ -313,6 +313,7 @@ public sealed class WindowTracker : IDisposable
 
         // Enumerate existing windows
         EnumerateExistingWindows(monitorManager);
+        KnownWindows = new HashSet<IntPtr>(); // handles are reused: only good for the start
 
         // Track current foreground
         _activeWindowHandle = NativeMethods.GetForegroundWindow();
@@ -424,6 +425,18 @@ public sealed class WindowTracker : IDisposable
                               $"reason={verdict}");
     }
 
+    /// <summary>
+    /// Windows managed in the previous run. Windows cloaks everything on the desktops that are
+    /// not in view, which looks the same as a phantom window; these are known to be real ones,
+    /// so they are taken in at startup instead of when their desktop comes into view. Set
+    /// before <see cref="Start"/>.
+    /// </summary>
+    public IReadOnlySet<IntPtr> KnownWindows { get; set; } = new HashSet<IntPtr>();
+
+    // A known window that is cloaked on this desktop was closed to the background by its app.
+    private bool IsKnownOnOtherDesktop(IntPtr hwnd) =>
+        KnownWindows.Contains(hwnd) && VirtualDesktops.IsOnCurrent(hwnd) == false;
+
     /// <summary>Decide whether a window is managed, and if not, why not.</summary>
     public WindowVerdict Classify(IntPtr hwnd)
     {
@@ -464,7 +477,7 @@ public sealed class WindowTracker : IDisposable
         // check below already covers actual XAML/Composition host windows.
 
         // Skip cloaked windows (UWP/XAML Islands phantom windows)
-        if (NativeMethods.IsWindowCloaked(hwnd)) return WindowVerdict.Cloaked;
+        if (NativeMethods.IsWindowCloaked(hwnd) && !IsKnownOnOtherDesktop(hwnd)) return WindowVerdict.Cloaked;
 
         // Skip windows with no meaningful size (tiny/offscreen utility windows).
         if (NativeMethods.GetWindowRect(hwnd, out var initRect))
