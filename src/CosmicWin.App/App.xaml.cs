@@ -789,8 +789,12 @@ public partial class App : Application
 
     private void ApplyTheme(CosmicWinConfig config)
     {
+        _windowsColors = new OverlayTheme(OverlayTheme.WindowsAccent(), OverlayTheme.AppsUseDarkTheme());
+        string active = config.Theme.BorderActive.Equals(ThemeConfig.Auto, StringComparison.OrdinalIgnoreCase)
+            ? _windowsColors.Accent.ToString()
+            : config.Theme.BorderActive;
         _borderRenderer?.UpdateTheme(
-            config.Theme.BorderActive,
+            active,
             config.Theme.BorderActiveGradient,
             config.Theme.BorderAngle,
             config.Theme.BorderAngleSpeed,
@@ -799,10 +803,26 @@ public partial class App : Application
             config.Layout.Rounding);
         // The same colour as the outline they belong to, which prefers its gradient.
         var gradient = config.Theme.BorderActiveGradient;
-        string accent = gradient.Count >= 2 ? gradient[0] : config.Theme.BorderActive;
+        string accent = gradient.Count >= 2 ? gradient[0] : active;
         _stackTabs?.SetColor(accent);
         _dropPreview?.SetColor(accent);
         _resizeArrows?.SetColor(accent);
+    }
+
+    /// <summary>The Windows colours last applied.</summary>
+    private OverlayTheme _windowsColors;
+
+    /// <summary>
+    /// The accent colour or light/dark was changed in Windows' settings. Windows announces one
+    /// change several times over, so most calls find nothing new.
+    /// </summary>
+    private void OnWindowsColorsChanged()
+    {
+        if (_shuttingDown) return;
+        if (_windowsColors == new OverlayTheme(OverlayTheme.WindowsAccent(), OverlayTheme.AppsUseDarkTheme())) return;
+        ApplyTheme(_configManager.Current);
+        QueueStackTabRefresh();
+        Logger.Instance.Debug($"Windows colours changed: {_windowsColors.Accent}, {(_windowsColors.Dark ? "dark" : "light")}");
     }
 
     private void OnConfigChanged(CosmicWinConfig config)
@@ -847,7 +867,8 @@ public partial class App : Application
 
     /// <summary>
     /// Listen for display changes and for work-area changes (taskbar moved, resized or
-    /// set to auto-hide) so tiles always fill the space Windows actually leaves free.
+    /// set to auto-hide) so tiles always fill the space Windows actually leaves free, and for
+    /// a new accent colour or light/dark theme.
     /// </summary>
     private void SetupDisplayChangeHook()
     {
@@ -869,6 +890,12 @@ public partial class App : Application
                     (msg == NativeMethods.WM_SETTINGCHANGE && wParam.ToInt64() == SPI_SETWORKAREA))
                 {
                     _monitorManager.OnDisplayChange();
+                }
+                else if (msg == NativeMethods.WM_DWMCOLORIZATIONCOLORCHANGED ||
+                         (msg == NativeMethods.WM_SETTINGCHANGE && lParam != IntPtr.Zero &&
+                          System.Runtime.InteropServices.Marshal.PtrToStringUni(lParam) == "ImmersiveColorSet"))
+                {
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, OnWindowsColorsChanged);
                 }
                 return IntPtr.Zero;
             });

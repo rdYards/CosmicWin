@@ -43,7 +43,7 @@ public sealed class BorderRenderer : IDisposable
     // Set by Hide: stay away until TrackWindow is called again.
     private bool _hidden;
 
-    private string _activeColor = "#cba6f7";
+    private string _activeColor = "#0078D4";
     private List<string> _gradientColors = new();
     private double _gradientAngle = 45.0;
     private double _gradientAngleSpeed = 0.0;
@@ -385,7 +385,7 @@ public sealed class BorderRenderer : IDisposable
         catch (Exception ex)
         {
             Logger.Instance.WarnOnce("border-colour|" + hex, $"Border colour \"{hex}\" is not a valid colour, using the default: {ex.Message}");
-            var brush = new SolidColorBrush(Colors.MediumPurple);
+            var brush = new SolidColorBrush(OverlayTheme.DefaultAccent);
             brush.Freeze();
             return brush;
         }

@@ -40,7 +40,8 @@ the COSMIC desktop.
   desktop. There is also a scratchpad overlay.
 - **Docking and undocking**: a monitor you plug in gets its own layout on every desktop. When
   you unplug one, its windows move to a remaining monitor.
-- **Active-window border**, window rules, per-process exclusions.
+- **Active-window border** in your Windows accent colour (or your own colours), window rules,
+  per-process exclusions.
 - **TOML config with live reload** (no settings GUI), and a small CLI over a per-user named pipe.
 - Elevated windows (Task Manager, admin terminals) are left alone, because Windows does not
   let an unelevated process move them.

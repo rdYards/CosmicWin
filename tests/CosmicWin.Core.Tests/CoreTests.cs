@@ -45,6 +45,58 @@ public class KeybindParserTests
     }
 }
 
+public class ThemeColorTests
+{
+    private static ThemeConfig Load(string toml)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cosmicwin-test-{Guid.NewGuid():N}.toml");
+        try
+        {
+            File.WriteAllText(path, toml);
+            using var manager = new ConfigManager(path);
+            var theme = manager.Load().Theme;
+            Assert.Null(manager.LoadError);
+            return theme;
+        }
+        finally { File.Delete(path); }
+    }
+
+    public static TheoryData<string> FollowsWindows => new()
+    {
+        DefaultConfig.Content,
+        "",
+        "[theme]\nround_corners = true\n",
+        // What every file generated up to 2.0.0 says.
+        "[theme]\nborder_active = \"#f77a26\"\nborder_active_gradient = [\"#89b4fa\", \"#CBA6F7\"]\n",
+    };
+
+    [Theory]
+    [MemberData(nameof(FollowsWindows))]
+    public void Border_follows_windows_unless_a_colour_was_chosen(string toml)
+    {
+        var theme = Load(toml);
+        Assert.Equal(ThemeConfig.Auto, theme.BorderActive);
+        Assert.Empty(theme.BorderActiveGradient);
+    }
+
+    [Theory]
+    [InlineData("#ff0000", new string[0])]
+    [InlineData("#f77a26", new string[0])]
+    [InlineData("#f77a26", new[] { "#111111", "#222222" })]
+    [InlineData("#ff0000", new[] { "#89b4fa", "#cba6f7" })]
+    public void Chosen_border_colours_are_kept(string active, string[] gradient)
+    {
+        var theme = Load($"[theme]\nborder_active = \"{active}\"\n" +
+                         $"border_active_gradient = [{string.Join(", ", gradient.Select(g => $"\"{g}\""))}]\n");
+        Assert.Equal(active, theme.BorderActive);
+        Assert.Equal(gradient, theme.BorderActiveGradient);
+    }
+
+    [Fact]
+    public void Registry_accent_is_read_as_abgr() =>
+        Assert.Equal("#FF0078D4", OverlayTheme.FromAbgr(unchecked((int)0xFFD47800)).ToString());
+}
+
 public class DefaultConfigTests
 {
     [Fact]

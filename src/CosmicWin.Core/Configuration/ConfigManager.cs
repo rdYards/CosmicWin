@@ -335,9 +335,16 @@ public sealed class ConfigManager : IDisposable
             }
         }
 
+        string borderActive = GetString(t, "border_active", ThemeConfig.Auto);
+        if (IsOldDefaultBorder(borderActive, gradient))
+        {
+            borderActive = ThemeConfig.Auto;
+            gradient.Clear();
+        }
+
         return new ThemeConfig
         {
-            BorderActive = GetString(t, "border_active", "#cba6f7"),
+            BorderActive = borderActive,
             BorderActiveGradient = gradient,
             BorderAngle = GetDouble(t, "border_angle", 45.0),
             BorderAngleSpeed = GetDouble(t, "border_angle_speed", 0.0),
@@ -347,6 +354,14 @@ public sealed class ConfigManager : IDisposable
             Background = GetString(t, "background", "#1e1e2e"),
         };
     }
+
+    /// <summary>
+    /// Up to 2.0.0 every generated config file spelled out these colours, so finding exactly
+    /// them means nobody chose them.
+    /// </summary>
+    private static bool IsOldDefaultBorder(string active, List<string> gradient) =>
+        active.Equals("#f77a26", StringComparison.OrdinalIgnoreCase)
+        && gradient.SequenceEqual(new[] { "#89b4fa", "#cba6f7" }, StringComparer.OrdinalIgnoreCase);
 
     // ──────────────── TOML helpers ────────────────
 

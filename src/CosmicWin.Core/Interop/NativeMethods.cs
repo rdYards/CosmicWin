@@ -138,6 +138,7 @@ public static class NativeMethods
 
     // Shell broadcast
     public const uint WM_SETTINGCHANGE = 0x001A;
+    public const int WM_DWMCOLORIZATIONCOLORCHANGED = 0x0320;
     public static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
 
     // AnimateWindow flags
