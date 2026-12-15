@@ -159,7 +159,7 @@ public sealed class TilingEngine
                 if (NativeMethods.IsZoomed(hwnd))
                     NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
 
-                var adjusted = ClampToMonitor(AdjustForDwmBorders(hwnd, targetRect), monBounds);
+                var adjusted = ClampToMonitor(AddInvisibleFrame(hwnd, targetRect), monBounds);
 
                 if (animate && _animationEngine.IsEnabled)
                 {
@@ -271,37 +271,39 @@ public sealed class TilingEngine
             Math.Min(rect.Bottom, monBounds.Bottom + 8));
     }
 
+    /// <summary>Width of the invisible frame on each side of a window, as last measured at rest.</summary>
+    private readonly Dictionary<IntPtr, NativeMethods.RECT> _frames = new();
+
     /// <summary>
-    /// Adjust target rect to compensate for DWM invisible borders (~7px on each side).
+    /// Enlarge a target rectangle by the invisible frame Windows keeps around a window (about
+    /// 7 pixels on three sides), so that its visible part fills the tile.
+    /// The frame is the difference between two rectangles that Windows does not update at the
+    /// same moment. Measured while the window moves it would include that movement, so then
+    /// the last good measurement is used.
     /// </summary>
-    private static NativeMethods.RECT AdjustForDwmBorders(IntPtr hwnd, NativeMethods.RECT target)
+    private NativeMethods.RECT AddInvisibleFrame(IntPtr hwnd, NativeMethods.RECT target)
     {
-        try
+        if (!_animationEngine.IsAnimating(hwnd) && NativeMethods.GetWindowRect(hwnd, out var outer))
         {
-            if (!NativeMethods.GetWindowRect(hwnd, out var windowRect)) return target;
-            var extendedRect = NativeMethods.GetExtendedFrameBounds(hwnd);
-
-            // If DWM returns same rect, no adjustment needed
-            if (extendedRect.Width == 0 && extendedRect.Height == 0)
-                return target;
-
-            int borderLeft = extendedRect.Left - windowRect.Left;
-            int borderTop = extendedRect.Top - windowRect.Top;
-            int borderRight = windowRect.Right - extendedRect.Right;
-            int borderBottom = windowRect.Bottom - extendedRect.Bottom;
-
-            return new NativeMethods.RECT(
-                target.Left - borderLeft,
-                target.Top - borderTop,
-                target.Right + borderRight,
-                target.Bottom + borderBottom);
+            var visible = NativeMethods.GetExtendedFrameBounds(hwnd);
+            var measured = new NativeMethods.RECT(
+                visible.Left - outer.Left, visible.Top - outer.Top,
+                outer.Right - visible.Right, outer.Bottom - visible.Bottom);
+            if (visible.Width > 0 && visible.Height > 0
+                && Plausible(measured.Left) && Plausible(measured.Top)
+                && Plausible(measured.Right) && Plausible(measured.Bottom))
+            {
+                if (_frames.Count > 500) _frames.Clear(); // windows long closed
+                _frames[hwnd] = measured;
+            }
         }
-        catch (Exception ex)
-        {
-            Logger.Instance.LogOnce(Logger.Level.DEBUG, "dwmframe|" + ex.GetType().Name,
-                $"Could not read the frame of [{hwnd}], using the plain rectangle: {ex.GetType().Name}: {ex.Message}");
-            return target;
-        }
+
+        if (!_frames.TryGetValue(hwnd, out var frame)) return target;
+        return new NativeMethods.RECT(
+            target.Left - frame.Left, target.Top - frame.Top,
+            target.Right + frame.Right, target.Bottom + frame.Bottom);
+
+        static bool Plausible(int pixels) => pixels is >= -2 and <= 40;
     }
 
     // ──────────────── Tree operations (thin wrappers) ────────────────

@@ -392,7 +392,6 @@ public sealed class WindowDispatcher
     /// Move the focused window in the given direction, COSMIC-style:
     /// · Within the workspace: through the tiling tree (see LayoutTree.Move).
     /// · At the edge of the tree: to the adjacent monitor's active workspace.
-    /// All retiling is done without animation so that positions are settled before focus moves.
     /// </summary>
     private void SwapInDirection(int dx, int dy)
     {
@@ -410,8 +409,7 @@ public sealed class WindowDispatcher
             //       stack or group, or step out of the current group ──────────────
             if (_tilingEngine.MoveWindow(ws, fgHwnd, ToDirection(dx, dy)))
             {
-                // animate:false so positions are settled before the next key press.
-                _tilingEngine.TileWorkspace(ws, animate: false);
+                _tilingEngine.TileWorkspace(ws, animate: true); // when switched on in the settings
                 NativeMethods.ForceForegroundWindow(fgHwnd);
                 Logger.Instance.Debug($"Moved window {fgHwnd} within workspace {ws.Id}");
                 return;
