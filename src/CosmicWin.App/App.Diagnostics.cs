@@ -102,6 +102,7 @@ public partial class App
             text.AppendLine($"Instance       {Environment.GetEnvironmentVariable("COSMICWIN_INSTANCE") ?? "(default)"}");
             text.AppendLine($"Running since  {Process.GetCurrentProcess().StartTime:yyyy-MM-dd HH:mm:ss}");
             text.AppendLine($"Remote session {SessionHelper.IsRemoteSession()}");
+            text.AppendLine($"Admin policy   {AdminPolicy.Describe()}");
             text.AppendLine($"Culture        {System.Globalization.CultureInfo.CurrentCulture.Name}, UI {System.Globalization.CultureInfo.CurrentUICulture.Name}");
             string? unclean = _previousUncleanSession ?? (_sessionMarkerPath == null ? SessionMarker.Peek(MarkerPath) : null);
             text.AppendLine($"Previous exit  {(unclean == null ? "clean" : $"NOT CLEAN: the session that {unclean} ended without a normal shutdown")}");

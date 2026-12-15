@@ -270,6 +270,62 @@ public class SystemReportTests
         Assert.Equal(expected, KeyboardHook.ShortName(expression));
 }
 
+public class PolicyTests
+{
+    private static Func<string, object?> Values(params (string Name, object Value)[] values) =>
+        name => values.FirstOrDefault(v => v.Name == name).Value;
+
+    [Fact]
+    public void Nothing_set_means_no_restrictions()
+    {
+        var policy = Policy.Read(Values(), Values());
+        Assert.Equal(Policy.None, policy);
+        Assert.Equal("none", policy.Describe());
+    }
+
+    [Fact]
+    public void A_dword_of_one_in_either_hive_switches_a_restriction_on()
+    {
+        var policy = Policy.Read(Values(("DisableLaunch", 1)), Values(("DisableIpc", 1)));
+        Assert.True(policy.DisableLaunch);
+        Assert.True(policy.DisableIpc);
+        Assert.False(policy.DisableAutostart);
+        Assert.Equal("DisableLaunch, DisableIpc", policy.Describe());
+    }
+
+    [Fact]
+    public void The_machine_value_wins_over_the_users()
+    {
+        Assert.False(Policy.Read(Values(("DisableLaunch", 0)), Values(("DisableLaunch", 1))).DisableLaunch);
+        Assert.True(Policy.Read(Values(("DisableLaunch", 1)), Values(("DisableLaunch", 0))).DisableLaunch);
+    }
+
+    [Fact]
+    public void A_value_that_is_not_a_dword_is_ignored()
+    {
+        Assert.False(Policy.Read(Values(("DisableLaunch", "1")), Values()).DisableLaunch);
+        Assert.True(Policy.Read(Values(("DisableLaunch", "yes")), Values(("DisableLaunch", 1))).DisableLaunch);
+    }
+
+    [Fact]
+    public void DisableConfigOverride_pins_the_config_file_to_appdata()
+    {
+        string previous = Environment.GetEnvironmentVariable("COSMICWIN_CONFIG") ?? "";
+        string elsewhere = Path.Combine(Path.GetTempPath(), "cosmicwin-elsewhere.toml");
+        Environment.SetEnvironmentVariable("COSMICWIN_CONFIG", elsewhere);
+        try
+        {
+            Assert.Equal(elsewhere, ConfigManager.ResolveConfigPath(Policy.None));
+            Assert.Equal(ConfigManager.GetDefaultConfigPath(),
+                ConfigManager.ResolveConfigPath(Policy.None with { DisableConfigOverride = true }));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("COSMICWIN_CONFIG", previous.Length == 0 ? null : previous);
+        }
+    }
+}
+
 public class IpcCommandReadTests
 {
     private static Task<string?> Read(byte[] bytes, int max = IpcServer.MaxCommandBytes) =>

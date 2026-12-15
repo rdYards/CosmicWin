@@ -48,9 +48,10 @@ public partial class App
 
         var autostartItem = new MenuItem
         {
-            Header = "Start at logon",
+            Header = AdminPolicy.DisableAutostart ? "Start at logon (turned off by your administrator)" : "Start at logon",
             IsCheckable = true,
-            IsChecked = AutostartManager.IsEnabled(),
+            IsChecked = !AdminPolicy.DisableAutostart && AutostartManager.IsEnabled(),
+            IsEnabled = !AdminPolicy.DisableAutostart,
         };
         autostartItem.Click += (_, _) =>
         {
