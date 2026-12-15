@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to report a problem
+    url: https://github.com/rdYards/CosmicWin#reporting-a-problem
+    about: What the diagnostics file contains and how to create it.

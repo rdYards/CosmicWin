@@ -1,0 +1,54 @@
+name: Something is not working
+description: A window does not tile, a shortcut does nothing, CosmicWin crashed, or similar.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying CosmicWin. The diagnostics file is what makes a problem fixable:
+        it records what CosmicWin saw and decided, without window titles.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: I pressed Win+S on two terminals and expected a stack, but the second window disappeared.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      description: Include roughly what time it happened, so the right part of the log can be found.
+      placeholder: |
+        1. Open two terminals
+        2. Press Win+S
+        (happened around 14:35)
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: |
+        Right-click the CosmicWin icon next to the clock > **Export diagnostics…**, then drag
+        the zip from your Desktop into this box. If CosmicWin will not start, run
+        `CosmicWin.exe --export-diagnostics` instead (Win+R, paste the full path to
+        CosmicWin.exe followed by that option).
+        The file holds program names, your settings and your monitor layout; your account
+        name and PC name are replaced. Have a look inside before sharing if you prefer.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CosmicWin version and how you installed it
+      placeholder: 2.0.0-beta.2, installer
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options: [Every time, Often, Sometimes, It happened once]
+    validations:
+      required: true
