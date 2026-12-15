@@ -100,10 +100,10 @@ public static class NativeMethods
     public const uint WS_EX_APPWINDOW              = 0x00040000;
     public const uint WS_EX_TRANSPARENT            = 0x00000020;
     public const uint WS_EX_LAYERED                = 0x00080000;
-    public const uint WS_EX_NOREDIRECTIONBITMAP    = 0x00200000;
+    public const uint WS_EX_NOREDIRECTIONBITMAP    = 0x00200000; // Windows 11 XAML/Composition windows — appear black when force-positioned
     public const uint WS_EX_DLGMODALFRAME          = 0x00000001;
     public const uint WS_EX_WINDOWEDGE             = 0x00000100;
-    public const uint WS_EX_TOPMOST                = 0x00000008; // Windows 11 XAML/Composition windows — appear black when force-positioned
+    public const uint WS_EX_TOPMOST                = 0x00000008;
 
     // WinEvent constants
     public const uint EVENT_OBJECT_CREATE      = 0x8000;
@@ -567,6 +567,9 @@ public static class NativeMethods
 
     /// <summary>Gets the owner window of the specified window.</summary>
     public static IntPtr GetOwner(IntPtr hWnd) => GetWindow(hWnd, GW_OWNER);
+
+    /// <summary>Whether the window is in the always-on-top layer.</summary>
+    public static bool IsTopmost(IntPtr hWnd) => (GetWindowLong(hWnd, GWL_EXSTYLE) & (int)WS_EX_TOPMOST) != 0;
 
     // Register window message
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

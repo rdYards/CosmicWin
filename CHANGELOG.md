@@ -7,6 +7,12 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- A window made fullscreen with `Win+F` no longer stays on top of everything. It covers the
+  taskbar while you use it, and other windows come in front of it once they get the focus.
+  Quitting CosmicWin no longer leaves it stuck on top either.
+
 ## [2.0.1] - 2026-12-15
 
 ### Changed
