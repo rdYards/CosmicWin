@@ -7,6 +7,11 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+## [2.0.0-beta.2] - 2026-12-14
+
+Second test build. New: an installer, quick settings in the tray menu, and a diagnostics
+export that makes problems reportable.
+
 ### Added
 
 - Installer `CosmicWin-Setup-<version>.exe`: per-user, no administrator rights, with a
@@ -65,5 +70,6 @@ that runs without administrator rights. It began as a fork of HyprWin by IIPikx.
   monitoring, the kernel driver dependency, the scheduled task and the old installer that
   added Windows Defender exclusions.
 
-[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.1...HEAD
+[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.2...HEAD
+[2.0.0-beta.2]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.1...v2.0.0-beta.2
 [2.0.0-beta.1]: https://github.com/rdYards/CosmicWin/releases/tag/v2.0.0-beta.1
