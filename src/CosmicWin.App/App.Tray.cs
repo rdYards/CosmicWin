@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows.Controls;
 using H.NotifyIcon;
 using CosmicWin.Core;
+using CosmicWin.Core.Configuration;
 
 namespace CosmicWin.App;
 
@@ -10,6 +11,9 @@ public partial class App
 {
     private TaskbarIcon? _trayIcon;
     private MenuItem? _pauseItem;
+
+    // A reload caused by a click in the Settings submenu needs no "Config reloaded" toast.
+    private bool _quietReload;
 
     private void CreateTrayIcon()
     {
@@ -55,14 +59,107 @@ public partial class App
         };
 
         menu.Items.Add(_pauseItem);
-        menu.Items.Add(MenuAction("Reload config", ReloadConfig));
+        menu.Items.Add(CreateSettingsMenu(menu));
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuAction("Open config", () => ShellOpen(_configManager.ConfigPath)));
+        menu.Items.Add(MenuAction("Reload config", ReloadConfig));
+        menu.Items.Add(MenuAction("Open config file", () => ShellOpen(_configManager.ConfigPath)));
         menu.Items.Add(MenuAction("Open log", () => ShellOpen(Logger.GetDefaultLogPath())));
         menu.Items.Add(autostartItem);
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuAction($"Quit  ({KeybindRegistrar.PanicShortcut})", () => Shutdown()));
         return menu;
+    }
+
+    // ──────────────── Quick settings ────────────────
+
+    private static readonly (string Label, int Pixels)[] GapPresets =
+        { ("None", 0), ("Small (4 px)", 4), ("Medium (8 px)", 8), ("Large (16 px)", 16) };
+
+    /// <summary>
+    /// The handful of settings worth changing without opening the config file. Each click
+    /// rewrites just that value in the file (comments and layout of the file are kept) and
+    /// the normal live reload applies it. Everything else stays in the file.
+    /// </summary>
+    private MenuItem CreateSettingsMenu(ContextMenu owner)
+    {
+        var settings = new MenuItem { Header = "Settings" };
+
+        var tiling = new MenuItem { Header = "Tile windows on this workspace", IsCheckable = true };
+        tiling.Click += (_, _) => Guarded("toggle tiling", () =>
+        {
+            // "This workspace" is the one on the monitor the menu was opened on.
+            int monitor = _monitorManager.GetMonitorAtCursor()?.Index ?? 0;
+            _dispatcher.ToggleTiling(monitor);
+        });
+
+        var gaps = new MenuItem { Header = "Gaps between windows" };
+        var gapItems = new List<(MenuItem Item, int Pixels)>();
+        foreach (var (label, pixels) in GapPresets)
+        {
+            var item = new MenuItem { Header = label, IsCheckable = true };
+            item.Click += (_, _) => ChangeConfig(text =>
+                ConfigEditor.SetInt(ConfigEditor.SetInt(text, "layout", "gaps_inner", pixels), "layout", "gaps_outer", pixels));
+            gaps.Items.Add(item);
+            gapItems.Add((item, pixels));
+        }
+
+        var animations = new MenuItem { Header = "Animations", IsCheckable = true };
+        animations.Click += (_, _) => ChangeConfig(text =>
+            ConfigEditor.SetBool(text, "animations", "enabled", animations.IsChecked));
+
+        var workspaces = new MenuItem { Header = "Win+number" };
+        var perMonitor = new MenuItem { Header = "Switches workspace on the current monitor", IsCheckable = true };
+        var jumpsMonitor = new MenuItem { Header = "Jumps to that monitor", IsCheckable = true };
+        perMonitor.Click += (_, _) => ChangeConfig(text => ConfigEditor.SetString(text, "general", "workspace_mode", "virtual"));
+        jumpsMonitor.Click += (_, _) => ChangeConfig(text => ConfigEditor.SetString(text, "general", "workspace_mode", "monitor_bound"));
+        workspaces.Items.Add(perMonitor);
+        workspaces.Items.Add(jumpsMonitor);
+
+        settings.Items.Add(tiling);
+        settings.Items.Add(gaps);
+        settings.Items.Add(animations);
+        settings.Items.Add(workspaces);
+
+        // Show the current state every time the menu opens.
+        owner.Opened += (_, _) => Guarded("refresh settings menu", () =>
+        {
+            var config = _configManager.Current;
+            int monitor = _monitorManager.GetMonitorAtCursor()?.Index ?? 0;
+            tiling.IsChecked = _workspaceManager.GetActiveWorkspace(monitor)?.TilingEnabled ?? true;
+            foreach (var (item, pixels) in gapItems)
+                item.IsChecked = config.Layout.GapsInner == pixels && config.Layout.GapsOuter == pixels;
+            animations.IsChecked = config.Animations.Enabled;
+            bool bound = config.General.WorkspaceMode.Equals("monitor_bound", StringComparison.OrdinalIgnoreCase);
+            perMonitor.IsChecked = !bound;
+            jumpsMonitor.IsChecked = bound;
+        });
+
+        return settings;
+    }
+
+    /// <summary>Apply an edit to the config file's text and let the file watcher reload it.</summary>
+    private void ChangeConfig(Func<string, string> edit) => Guarded("change a setting", () =>
+    {
+        string path = _configManager.ConfigPath;
+        byte[] bytes = System.IO.File.ReadAllBytes(path);
+        bool hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+        string before = new System.Text.UTF8Encoding(false).GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
+        string after = edit(before);
+        if (after == before) return;
+
+        _quietReload = true;
+        // Written back in the same encoding, byte-order mark included or not, as found.
+        System.IO.File.WriteAllText(path, after, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: hasBom));
+    });
+
+    private void Guarded(string what, Action action)
+    {
+        try { action(); }
+        catch (Exception ex)
+        {
+            Logger.Instance.Error($"Tray: could not {what}", ex);
+            Notify($"Could not {what}: {ex.Message}", H.NotifyIcon.Core.NotificationIcon.Warning);
+        }
     }
 
     private static MenuItem MenuAction(string header, Action action)

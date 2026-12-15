@@ -588,7 +588,8 @@ public partial class App : Application
                 if (config.General.Autostart) AutostartManager.Enable();
 
                 RetileAll();
-                Notify("Config reloaded");
+                if (!_quietReload) Notify("Config reloaded");
+                _quietReload = false;
                 Logger.Instance.Info("Config reload applied to all subsystems");
             }
             catch (Exception ex)
@@ -647,9 +648,12 @@ public partial class App : Application
         });
     }
 
-    private void NotifyConfigProblem(string error) =>
+    private void NotifyConfigProblem(string error)
+    {
+        _quietReload = false;
         Notify("The config file has an error, so the previous settings stay in use. " + error,
             H.NotifyIcon.Core.NotificationIcon.Warning);
+    }
 
     // ──────────────── IPC ────────────────
 

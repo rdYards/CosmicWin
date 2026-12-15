@@ -219,11 +219,13 @@ public sealed class WindowDispatcher
     /// windows stay where they are and are no longer moved; when switched back on, the
     /// workspace's windows are tiled again.
     /// </summary>
-    public void ToggleTiling()
+    public void ToggleTiling() => ToggleTiling(_workspaceManager.GetFocusedMonitorIndex());
+
+    /// <summary>Same, for the active workspace of a given monitor (used by the tray menu).</summary>
+    public void ToggleTiling(int monIdx)
     {
         try
         {
-            int monIdx = _workspaceManager.GetFocusedMonitorIndex();
             var ws = _workspaceManager.GetActiveWorkspace(monIdx);
             if (ws == null) return;
 
