@@ -25,6 +25,9 @@ public class ManagedWindow
     public int MonitorIndex { get; set; }
     public bool IsFloating { get; set; }
     public bool IsFullscreen { get; set; }
+
+    /// <summary>The window was always on top by its own choice before CosmicWin made it fullscreen.</summary>
+    public bool WasTopmost { get; set; }
     public bool IsMinimized { get; set; }
 
     /// <summary>
@@ -178,6 +181,11 @@ public sealed class WindowTracker : IDisposable
             try
             {
                 if (!NativeMethods.IsWindow(w.Handle)) continue;
+
+                // Nobody would take it off the top once CosmicWin is gone
+                if (w.IsFullscreen && !w.WasTopmost)
+                    NativeMethods.SetWindowPos(w.Handle, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0,
+                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
 
                 // Restore original placement (handles maximized state, etc.)
                 var placement = w.OriginalPlacement;

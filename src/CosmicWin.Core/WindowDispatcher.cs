@@ -608,6 +608,7 @@ public sealed class WindowDispatcher
                 window.SavedBounds = rect;
                 _fullscreenWasFloating[hwnd] = window.IsFloating;
 
+                window.WasTopmost = NativeMethods.IsTopmost(hwnd);
                 window.IsFullscreen = true;
 
                 // Make fullscreen windows effectively floating for tiling purposes.
@@ -625,7 +626,7 @@ public sealed class WindowDispatcher
                 {
                     var fs = mon.Bounds;
                     TilingEngine.ApplyWindowPosition(hwnd, fs);
-                    // Place fullscreen window above the top bar
+                    // Above the taskbar, for as long as it has focus (UpdateFullscreenLayers)
                     NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, 
                         fs.Left, fs.Top, fs.Width, fs.Height,
                         NativeMethods.SWP_NOACTIVATE);
@@ -640,9 +641,7 @@ public sealed class WindowDispatcher
                 _fullscreenWasFloating.Remove(hwnd);
 
                 // Restore from topmost
-                NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_NOTOPMOST,
-                    0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                if (!window.WasTopmost) SetLayer(hwnd, NativeMethods.HWND_NOTOPMOST);
 
                 if (window.SavedBounds.HasValue)
                     TilingEngine.ApplyWindowPosition(hwnd, window.SavedBounds.Value);
@@ -669,6 +668,50 @@ public sealed class WindowDispatcher
             Logger.Instance.Error("Error toggling fullscreen", ex);
         }
     }
+
+    /// <summary>
+    /// Keep fullscreen windows above the taskbar only while they are in use: once another
+    /// window on the same monitor has focus, that one has to be able to come in front.
+    /// </summary>
+    public void UpdateFullscreenLayers(IntPtr focused)
+    {
+        if (focused == IntPtr.Zero) return;
+        var fullscreen = _windowTracker.Windows.Where(w => w.IsFullscreen && !w.WasTopmost).ToList();
+        if (fullscreen.Count == 0) return;
+
+        // The desktop is below everything: a window put behind it would be out of sight.
+        if (NativeMethods.GetWindowClassName(focused) is "Progman" or "WorkerW") return;
+
+        var root = NativeMethods.GetAncestor(focused, NativeMethods.GA_ROOTOWNER);
+        var focusedMonitor = NativeMethods.MonitorFromWindow(focused, NativeMethods.MONITOR_DEFAULTTONEAREST);
+
+        foreach (var w in fullscreen)
+        {
+            if (!NativeMethods.IsWindow(w.Handle) || NativeMethods.IsIconic(w.Handle)) continue;
+
+            bool onTop = FullscreenStaysOnTop(
+                hasFocus: w.Handle == focused || w.Handle == root,
+                sameMonitor: NativeMethods.MonitorFromWindow(w.Handle, NativeMethods.MONITOR_DEFAULTTONEAREST) == focusedMonitor);
+            if (onTop == NativeMethods.IsTopmost(w.Handle)) continue;
+
+            SetLayer(w.Handle, onTop ? NativeMethods.HWND_TOPMOST : NativeMethods.HWND_NOTOPMOST);
+            if (!onTop)
+            {
+                // That left it above all normal windows, the focused one included. Behind the
+                // owner of a dialog, so the two stay together.
+                var front = root != IntPtr.Zero && NativeMethods.IsWindowVisible(root) ? root : focused;
+                if (!NativeMethods.IsTopmost(front)) SetLayer(w.Handle, front);
+            }
+            Logger.Instance.Debug($"Fullscreen window {w.Handle} {(onTop ? "above the taskbar" : "behind the focused window")}");
+        }
+    }
+
+    /// <summary>A fullscreen window on another monitor than the focus is in nobody's way.</summary>
+    public static bool FullscreenStaysOnTop(bool hasFocus, bool sameMonitor) => hasFocus || !sameMonitor;
+
+    private static void SetLayer(IntPtr hwnd, IntPtr insertAfter) =>
+        NativeMethods.SetWindowPosChecked(hwnd, insertAfter, 0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE, "fullscreen layer");
 
     // ──────────────── Workspace / Monitor Switching ────────────────
 

@@ -182,6 +182,8 @@ public partial class App : Application
             _tilingEngine.UpdateLayout(config.Layout.GapsInner, config.Layout.GapsOuter, config.Layout.StackTabHeight);
             _tilingEngine.LayoutChanged += _ => QueueStackTabRefresh();
             _tilingEngine.LayoutChanged += _ => _resizeArrows?.Refresh();
+            // A window sent to another monitor keeps the focus, so no focus change tells
+            _tilingEngine.LayoutChanged += _ => _dispatcher?.UpdateFullscreenLayers(NativeMethods.GetForegroundWindow());
 
             // Overlays: drop preview for drag-to-tile, tab strips above stacks
             _dropPreview = new DropPreviewOverlay();
@@ -666,6 +668,7 @@ public partial class App : Application
         bool tracked = _nativeDragHwnd == hwnd && hwnd != IntPtr.Zero;
         var gesture = tracked ? ReadDragGesture() : default;
         StopFollowingDrag();
+        _dispatcher.UpdateFullscreenLayers(NativeMethods.GetForegroundWindow()); // maybe on another monitor now
         if (tracked) Logger.Instance.Debug($"Window {hwnd} let go: {gesture.Kind}, preview updated {_nativeDragPreviews} times");
         if (!tracked || _paused || _shuttingDown)
         {
@@ -756,6 +759,7 @@ public partial class App : Application
         _workspaceManager.UpdateFocus(hwnd);
         // The keyboard hook sees nothing while an elevated window has the keyboard.
         if (hwnd != IntPtr.Zero && NativeMethods.IsWindowOutOfReach(hwnd)) _keyboardHook.ResetHeldKeys();
+        _dispatcher.UpdateFullscreenLayers(hwnd); // also while paused, or it would be stuck on top
         if (_paused) return;
 
         // Focusing a background tab of a stack (Alt+Tab, taskbar) makes it the front tab.
