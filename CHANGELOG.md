@@ -7,6 +7,8 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-15
+
 ### Changed
 
 - The active-window border uses the Windows accent colour (Settings > Personalization >
@@ -201,7 +203,8 @@ that runs without administrator rights. It began as a fork of HyprWin by IIPikx.
   monitoring, the kernel driver dependency, the scheduled task and the old installer that
   added Windows Defender exclusions.
 
-[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/rdYards/CosmicWin/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/rdYards/CosmicWin/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.3...v2.0.0
 [2.0.0-beta.3]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.2...v2.0.0-beta.3
 [2.0.0-beta.2]: https://github.com/rdYards/CosmicWin/compare/v2.0.0-beta.1...v2.0.0-beta.2
