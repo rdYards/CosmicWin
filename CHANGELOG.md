@@ -14,7 +14,21 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 - Tray menu **Settings** submenu: tiling on the current workspace, gap size, animations
   and what `Win+number` does. A click changes just that value in the config file.
 - Tray menu **Export diagnostics…**: a zip on the Desktop with the recent log, the config
-  and a system description for bug reports.
+  and a system description for bug reports. `CosmicWin.exe --export-diagnostics` and the
+  "failed to start" message do the same when the tray icon is not there.
+- The log now says why a window was left alone, which shortcut ran which action, how the
+  layout changed, and what Windows refused; it starts each session with a description of
+  the system and notes when the previous session did not exit cleanly.
+- The export also holds the managed windows (program and class, no titles), changed
+  settings, shortcuts, other window tools that are running, and Windows' own record of a
+  CosmicWin crash. Account and PC names are replaced.
+- A bug report form that asks for the diagnostics file.
+
+### Fixed
+
+- Starting CosmicWin a second time, and `cosmicwinctl`, failed because the log file was
+  locked by the running instance. The log is now shared, and a log that cannot be opened
+  no longer stops the program.
 
 ### Changed
 

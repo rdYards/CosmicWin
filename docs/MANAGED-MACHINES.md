@@ -16,7 +16,10 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Moves, resizes, shows and hides other apps' windows | Tiling and workspaces | `SetWindowPos`, `ShowWindow` |
 | Per-user named pipe `\\.\pipe\cosmicwin-ipc` | `cosmicwinctl` CLI | ACL: current user only |
 | Reads/writes `%APPDATA%\CosmicWin\` | Config and log. The log is capped at 2 MB plus one previous file | |
-| Writes a zip to your Desktop, only when you click "Export diagnostics…" | Recent log, config file and a system description for a bug report, with your profile path replaced by `%USERPROFILE%`. It is not sent anywhere | |
+| Writes a zip to your Desktop, only when you click "Export diagnostics…" (or run `CosmicWin.exe --export-diagnostics`) | Recent log, config file and a system description for a bug report, with your profile path, account name and PC name replaced by placeholders. It is not sent anywhere | |
+| Lists running process names, only for that export and the log's session header | To note whether another window tool (FancyZones, AutoHotkey, komorebi, …) is running. Names are compared against a fixed list; no other process is opened or read | `Process.GetProcesses` |
+| Reads the Windows Application event log, only for that export | To include Windows' own record of a CosmicWin crash. Only entries that name CosmicWin are kept; the log is readable by every user | `EventLogReader` |
+| Keeps a small marker file `running-*.txt` next to the log while it runs | To notice at the next start that the previous session ended without a normal shutdown | |
 | Optional `HKCU\…\CurrentVersion\Run\CosmicWin` value | Start at logon, off by default | |
 | Named mutex `Local\CosmicWin-…` | Refuse to start a second copy in the same session | `CreateMutex` |
 | Sets `ForegroundLockTimeout` to 0 for the session | Reliable keyboard focus switching | `SystemParametersInfo` (not persisted) |

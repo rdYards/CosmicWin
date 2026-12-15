@@ -132,12 +132,23 @@ says so in a notification, keeps the settings it had and leaves your file alone.
 
 ### Reporting a problem
 
-Right-click the tray icon and choose **Export diagnostics…**. A zip appears on your Desktop
-with the recent log, your config file and a short description of your system (version,
-Windows, monitors). Attach it to an
-[issue](https://github.com/rdYards/CosmicWin/issues). The log names programs, not window
-titles, and your user-folder path is replaced by `%USERPROFILE%`; the config file is included
-as you wrote it.
+Right-click the tray icon and choose **Export diagnostics…**. A zip appears on your Desktop;
+attach it to a [new issue](https://github.com/rdYards/CosmicWin/issues/new/choose) and say
+roughly what time the problem happened. If CosmicWin will not start at all, run
+`CosmicWin.exe --export-diagnostics` (the "failed to start" message offers the same).
+
+The zip contains:
+
+- the recent log: which shortcuts were used, how the layout changed, why a window was left
+  alone (for example "Elevated" or "ExcludedProcess"), and anything Windows refused;
+- `system.txt`: versions, monitors and scaling, the open windows CosmicWin manages, your
+  shortcuts and changed settings, and whether another window tool (FancyZones, AutoHotkey,
+  komorebi, …) is running;
+- `windows-events.txt`: what Windows itself recorded if CosmicWin crashed;
+- your config file, as you wrote it.
+
+Programs are named by process name and window class, never by window title. Your
+user-folder path, account name and PC name are replaced by placeholders.
 
 ### Everyday behaviour
 
