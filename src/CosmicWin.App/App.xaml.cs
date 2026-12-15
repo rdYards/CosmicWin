@@ -235,6 +235,7 @@ public partial class App : Application
             // Mouse hook (Super + left drag = drag-to-tile, Super + right drag = resize)
             _mouseHook = new MouseHook(_windowTracker, _workspaceManager, _tilingEngine, _monitorManager, _dragTile);
             _mouseHook.Install();
+            SuspendDragSnapping(true);
 
             _ipcHandler = new IpcCommandHandler(_dispatcher, _windowTracker, ReloadConfig);
             if (AdminPolicy.DisableIpc)
@@ -315,6 +316,7 @@ public partial class App : Application
             // Put every managed window back where it was before CosmicWin started
             _windowTracker?.RestoreAllWindows();
             RestoreForegroundLockTimeout();
+            SuspendDragSnapping(false);
 
             _windowTracker?.Dispose();
             _animationEngine?.Dispose();
@@ -376,9 +378,29 @@ public partial class App : Application
         if (!args.IsTerminating || _shuttingDown) return;
         try { _windowTracker?.RestoreAllWindows(); } catch { /* nothing left to do */ }
         try { RestoreForegroundLockTimeout(); } catch { /* nothing left to do */ }
+        try { SuspendDragSnapping(false); } catch { /* nothing left to do */ }
     }
 
     /// <summary>Undo the one system setting CosmicWin changes while it runs.</summary>
+    /// <summary>
+    /// Windows' own snapping to the edges of the screen shows its preview over CosmicWin's and
+    /// then resizes the window just dropped. Off while CosmicWin tiles, back on afterwards.
+    /// </summary>
+    private void SuspendDragSnapping(bool suspend)
+    {
+        if (suspend == _dragSnappingOff) return;
+        // What the user chose is in the registry. The live value may still be off from a
+        // CosmicWin that was killed.
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", writable: false);
+        if (suspend && key?.GetValue("DockMoving") is "0") return;
+
+        _dragSnappingOff = suspend;
+        if (!NativeMethods.SetDragSnapping(!suspend))
+            Logger.Instance.Warn($"Could not switch Windows' snapping while dragging {(suspend ? "off" : "back on")}");
+        else
+            Logger.Instance.Debug($"Windows' snapping while dragging is {(suspend ? "off while tiling" : "back on")}");
+    }
+
     private void RestoreForegroundLockTimeout()
     {
         if (_savedForegroundLockTimeout is not uint saved) return;
@@ -406,12 +428,14 @@ public partial class App : Application
             _mouseHook.Uninstall();
             _borderRenderer.Hide();
             StopFollowingDrag();
+            SuspendDragSnapping(false);
             _dropPreview.Hide();
             _stackTabs.HideAll();
         }
         else
         {
             _mouseHook.Install();
+            SuspendDragSnapping(true);
             RetileAll();
             _borderRenderer.TrackWindow(NativeMethods.GetForegroundWindow());
         }
@@ -503,6 +527,7 @@ public partial class App : Application
         NativeMethods.GetWindowRect(hwnd, out _nativeDragStart);
 
         _nativeDragPreviews = 0;
+        Logger.Instance.Debug($"Window {hwnd} grabbed");
         _mouseHook.PointerFollower = PreviewNativeDrag;
         _dragTimer ??= CreateDragTimer();
         _dragTimer.Start();

@@ -32,6 +32,7 @@ does to the system, so it can be reviewed by whoever looks after the machine.
 | Optional `HKCU\…\CurrentVersion\Run\CosmicWin` value | Start at logon, off by default | |
 | Named mutex `Local\CosmicWin-…` | Refuse to start a second copy in the same session | `CreateMutex` |
 | Sets `ForegroundLockTimeout` to 0 while it runs | Reliable keyboard focus switching. Not written to the registry; the previous value is put back on quit, the panic key and a crash. If the process is killed it stays 0 until you sign out | `SystemParametersInfo` |
+| Switches off Windows' snapping of windows dragged to the edge of the screen while it tiles | Its preview and CosmicWin's would cover each other. Reads your own choice (`DockMoving` under `Control Panel\Desktop` in HKCU) and leaves it alone if that is off. Not written to the registry; switched back on when you pause or quit, by the panic key and after a crash. If the process is killed it stays off until you sign out or run and quit CosmicWin again | `SystemParametersInfo(SPI_SETDOCKMOVING)` |
 
 Keyboard hooks are what security tools most often ask about. The hook compares key
 combinations against the configured shortcuts; it does not record, store or transmit

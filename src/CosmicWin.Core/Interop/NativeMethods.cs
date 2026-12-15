@@ -737,6 +737,27 @@ public static class NativeMethods
         SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, new IntPtr(milliseconds), SPIF_SENDCHANGE);
 
     /// <summary>
+    /// Whether Windows snaps a window that is dragged to the edge of the screen. Null when
+    /// it does not say.
+    /// </summary>
+    public static bool? GetDragSnapping()
+    {
+        uint on = 0;
+        return SystemParametersInfo(SPI_GETDOCKMOVING, 0, ref on, 0) ? on != 0 : null;
+    }
+
+    /// <summary>
+    /// Switch that on or off until the user signs out; never written to the registry.
+    /// The value goes into both parameters because Microsoft's documentation and headers do
+    /// not agree on which one counts; the result is read back.
+    /// </summary>
+    public static bool SetDragSnapping(bool on)
+    {
+        SystemParametersInfo(SPI_SETDOCKMOVING, on ? 1u : 0u, new IntPtr(on ? 1 : 0), 0);
+        return GetDragSnapping() == on;
+    }
+
+    /// <summary>
     /// Returns the process image name (without path or extension) for a given PID.
     /// Uses QueryFullProcessImageName with PROCESS_QUERY_LIMITED_INFORMATION — no elevation required
     /// and much faster with zero GC pressure compared to creating a managed Process object.
