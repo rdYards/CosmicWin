@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using CosmicWin.Core.Configuration;
 using CosmicWin.Core.Interop;
+using CosmicWin.Layout;
 
 namespace CosmicWin.Core;
 
@@ -314,12 +315,13 @@ public sealed class WindowDispatcher
     // ──────────────── Window Resizing ────────────────
 
     /// <summary>
-    /// Move one edge of the focused window's tile (dx/dy = -1, 0, +1 names the side):
-    /// outward grows the window on that side, inward shrinks it (COSMIC: hold Super+R or
-    /// Super+Shift+R and press an arrow). The workspace retiles at once, without animation,
+    /// Grow (outward) or shrink (inward) the focused window's tile by moving one border the
+    /// way <paramref name="arrow"/> points (COSMIC: hold Super+R or Super+Shift+R and press
+    /// an arrow): growing pushes that side out, shrinking pulls the opposite side in. The
+    /// workspace retiles at once, without animation,
     /// so that key-repeats always act on the layout as it is now.
     /// </summary>
-    public void ResizeEdge(int dx, int dy, bool outward)
+    public void Resize(CosmicWin.Layout.Direction arrow, bool outward)
     {
         try
         {
@@ -330,20 +332,21 @@ public sealed class WindowDispatcher
             var ws = _workspaceManager.GetActiveWorkspace(monIdx);
             if (ws == null) return;
 
-            if (_tilingEngine.ResizeEdge(ws, hwnd, dx, dy, outward))
+            var edge = arrow.ResizedEdge(outward);
+            if (_tilingEngine.ResizeEdge(ws, hwnd, edge, outward))
             {
                 _tilingEngine.TileWorkspace(ws, animate: false);
-                Logger.Instance.Debug($"Resized window {hwnd}: edge ({dx},{dy}) {(outward ? "outward" : "inward")}");
+                Logger.Instance.Debug($"Resized window {hwnd}: {edge} edge {(outward ? "outward" : "inward")}");
             }
         }
         catch (Exception ex)
         {
-            Logger.Instance.Error("Error in ResizeEdge", ex);
+            Logger.Instance.Error("Error in Resize", ex);
         }
     }
 
     /// <summary>
-    /// The tile <see cref="ResizeEdge"/> would act on now, with the edges that can move and
+    /// The tile <see cref="Resize"/> would act on now, with the edges that can move and
     /// the DPI it is shown at. Null when the focused window is not tiled.
     /// </summary>
     public (CosmicWin.Layout.Rect Area, IReadOnlyList<CosmicWin.Layout.Direction> Edges, uint Dpi)? ResizeTarget()

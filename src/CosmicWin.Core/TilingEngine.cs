@@ -339,16 +339,9 @@ public sealed class TilingEngine
         return workspace.Layout.ToggleStack(hwnd);
     }
 
-    /// <summary>
-    /// Move the named edge of a window's tile (dx/dy = -1, 0, +1 names the side):
-    /// outward grows the window on that side, inward shrinks it.
-    /// </summary>
-    public bool ResizeEdge(Workspace workspace, IntPtr hwnd, int dx, int dy, bool outward, double step = 0.035)
+    /// <summary>Move the named edge of a window's tile: outward grows the window on that side, inward shrinks it.</summary>
+    public bool ResizeEdge(Workspace workspace, IntPtr hwnd, Direction edge, bool outward, double step = 0.035)
     {
-        if (dx == 0 && dy == 0) return false;
-        var edge = dx != 0
-            ? (dx > 0 ? Direction.Right : Direction.Left)
-            : (dy > 0 ? Direction.Down : Direction.Up);
         Measure(workspace);
         return workspace.Layout.ResizeEdge(hwnd, edge, outward, step);
     }

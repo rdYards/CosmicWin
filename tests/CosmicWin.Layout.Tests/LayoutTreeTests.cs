@@ -612,6 +612,34 @@ public class LayoutTreeTests
         Assert.Equal(960, RectOf(tree, 2).Width);
     }
 
+    [Theory]
+    [InlineData(Direction.Left)]
+    [InlineData(Direction.Right)]
+    [InlineData(Direction.Up)]
+    [InlineData(Direction.Down)]
+    public void Resizing_by_arrow_moves_a_border_the_way_the_arrow_points(Direction arrow)
+    {
+        foreach (bool outward in new[] { true, false })
+        {
+            // 2 in the middle of both a row and a column, so all its edges can move.
+            var tree = Open(1);
+            foreach (var d in new[] { Direction.Left, Direction.Right, Direction.Up, Direction.Down })
+            {
+                nint w = 10 + (int)d;
+                tree.Insert(w, 1);
+                tree.Drop(w, 1, (DropZone)(int)d);
+            }
+            var before = RectOf(tree, 1);
+            var edge = arrow.ResizedEdge(outward);
+            Assert.True(tree.ResizeEdge(1, edge, outward));
+            var after = RectOf(tree, 1);
+
+            int moved = (after.Left - before.Left) + (after.Right - before.Right) + (after.Top - before.Top) + (after.Bottom - before.Bottom);
+            Assert.Equal(arrow.IsForward(), moved > 0);
+            Assert.Equal(outward, after.Area > before.Area);
+        }
+    }
+
     // ───────────── Resize with the mouse ─────────────
 
     [Theory]

@@ -11,13 +11,21 @@ public static class KeybindRegistrar
     /// <summary>Always-on escape hatch: exit and restore all windows. Not configurable.</summary>
     public const string PanicShortcut = "CTRL+ALT+SHIFT+Q";
 
-    private static Dictionary<int, Action> ResizeKeys(WindowDispatcher d, ResizeArrowsOverlay arrows, bool outward) => new()
+    private static Dictionary<int, Action> ResizeKeys(WindowDispatcher d, ResizeArrowsOverlay arrows, bool outward)
     {
-        [NativeMethods.VK_LEFT] = () => { arrows.Pressed(Direction.Left); d.ResizeEdge(-1, 0, outward); },
-        [NativeMethods.VK_RIGHT] = () => { arrows.Pressed(Direction.Right); d.ResizeEdge(1, 0, outward); },
-        [NativeMethods.VK_UP] = () => { arrows.Pressed(Direction.Up); d.ResizeEdge(0, -1, outward); },
-        [NativeMethods.VK_DOWN] = () => { arrows.Pressed(Direction.Down); d.ResizeEdge(0, 1, outward); },
-    };
+        Action On(Direction arrow) => () =>
+        {
+            arrows.Pressed(arrow.ResizedEdge(outward));
+            d.Resize(arrow, outward);
+        };
+        return new()
+        {
+            [NativeMethods.VK_LEFT] = On(Direction.Left),
+            [NativeMethods.VK_RIGHT] = On(Direction.Right),
+            [NativeMethods.VK_UP] = On(Direction.Up),
+            [NativeMethods.VK_DOWN] = On(Direction.Down),
+        };
+    }
 
     public static void Register(KeyboardHook hook, WindowDispatcher d, ResizeArrowsOverlay arrows, CosmicWinConfig config, Action onPanic, Policy policy)
     {

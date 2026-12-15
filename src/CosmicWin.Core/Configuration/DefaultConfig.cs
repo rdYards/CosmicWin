@@ -60,7 +60,7 @@ swap_window        = "SUPER+X"         # Mark a window; press again on another t
 # While bound, Win+R (Run) and Win+Shift+R do not reach Windows; Run is still in the
 # right-click menu of the Start button. "SUPER+Z" / "SUPER+SHIFT+Z" keeps Win+R for Run.
 resize_outward     = "SUPER+R"         # + arrow: grow the focused window on that side
-resize_inward      = "SUPER+SHIFT+R"   # + arrow: shrink the focused window on that side
+resize_inward      = "SUPER+SHIFT+R"   # + arrow: shrink it, the opposite border moves that way
 # COSMIC also offers SUPER+H/J/K/L for focus. Windows reserves Win+L (lock) and does not
 # let any program take it over, so only the arrow keys are bound by default.
 

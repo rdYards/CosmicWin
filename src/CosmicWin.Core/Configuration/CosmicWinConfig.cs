@@ -60,7 +60,7 @@ public sealed class KeybindsConfig
     public string LaunchTerminal { get; init; } = "SUPER+RETURN";
     /// <summary>Held together with an arrow key: grow the focused window on that side.</summary>
     public string ResizeOutward { get; init; } = "SUPER+R";
-    /// <summary>Held together with an arrow key: shrink the focused window on that side.</summary>
+    /// <summary>Held together with an arrow key: shrink the focused window by moving the opposite border that way.</summary>
     public string ResizeInward { get; init; } = "SUPER+SHIFT+R";
     public string ToggleTiling { get; init; } = "SUPER+Y";
     public string ToggleOrientation { get; init; } = "SUPER+O";
