@@ -686,10 +686,11 @@ public partial class App : Application
             config.Layout.BorderSize,
             config.Layout.Rounding);
         _stackTabs?.UpdateTheme(config.Theme.BorderActive, config.Theme.BorderInactive);
-        _dropPreview?.SetColor(config.Theme.BorderActive);
-        // The same colour as the outline it belongs to, which prefers its gradient.
+        // The same colour as the outline they belong to, which prefers its gradient.
         var gradient = config.Theme.BorderActiveGradient;
-        _resizeArrows?.SetColor(gradient.Count >= 2 ? gradient[0] : config.Theme.BorderActive);
+        string accent = gradient.Count >= 2 ? gradient[0] : config.Theme.BorderActive;
+        _dropPreview?.SetColor(accent);
+        _resizeArrows?.SetColor(accent);
     }
 
     private void OnConfigChanged(CosmicWinConfig config)

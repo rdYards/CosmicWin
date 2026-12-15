@@ -55,7 +55,7 @@ public sealed class DragTileController
 
             var target = WorkspaceAt(x, y);
             if (target != null && _tilingEngine.PreviewDrop(target, x, y, dragged) is { } landing)
-                _preview.Show(landing.Area);
+                _preview.Show(landing.Area, landing.Stacks ? PreviewKind.Stack : PreviewKind.Place);
             else
                 _preview.Hide();
         }
