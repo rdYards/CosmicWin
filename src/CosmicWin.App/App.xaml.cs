@@ -26,6 +26,7 @@ public partial class App : Application
     private AnimationEngine _animationEngine = null!;
     private BorderRenderer _borderRenderer = null!;
     private DropPreviewOverlay _dropPreview = null!;
+    private ResizeArrowsOverlay _resizeArrows = null!;
     private StackTabRenderer _stackTabs = null!;
     private DragTileController _dragTile = null!;
     private DispatcherTimer? _dragTimer;
@@ -175,6 +176,7 @@ public partial class App : Application
             _tilingEngine = new TilingEngine(_monitorManager, _animationEngine);
             _tilingEngine.UpdateLayout(config.Layout.GapsInner, config.Layout.GapsOuter, config.Layout.StackTabHeight);
             _tilingEngine.LayoutChanged += _ => QueueStackTabRefresh();
+            _tilingEngine.LayoutChanged += _ => _resizeArrows?.Refresh();
 
             // Overlays: drop preview for drag-to-tile, tab strips above stacks
             _dropPreview = new DropPreviewOverlay();
@@ -192,9 +194,11 @@ public partial class App : Application
                 ? "Tiling on for this workspace"
                 : "Tiling off for this workspace: windows float");
 
+            _resizeArrows = new ResizeArrowsOverlay(_dispatcher.ResizeTarget);
+
             // Keyboard hook (must be installed on the UI thread)
             _keyboardHook = new KeyboardHook();
-            KeybindRegistrar.Register(_keyboardHook, _dispatcher, config, Panic, AdminPolicy);
+            KeybindRegistrar.Register(_keyboardHook, _dispatcher, _resizeArrows, config, Panic, AdminPolicy);
             _keyboardHook.Install();
 
             // Start tracking and adopt the windows that already exist
@@ -302,6 +306,7 @@ public partial class App : Application
             _tabTitleTimer?.Stop();
             _stackTabs?.Dispose();
             _dropPreview?.Dispose();
+            _resizeArrows?.Dispose();
 
             // Put every managed window back where it was before CosmicWin started
             _windowTracker?.RestoreAllWindows();
@@ -661,6 +666,7 @@ public partial class App : Application
         {
             _borderRenderer?.TrackWindow(hwnd);
         }
+        _resizeArrows.Refresh();
 
         UpdateInactiveOpacity(hwnd, _configManager.Current.Theme.InactiveOpacity);
     }
@@ -681,6 +687,7 @@ public partial class App : Application
             config.Layout.Rounding);
         _stackTabs?.UpdateTheme(config.Theme.BorderActive, config.Theme.BorderInactive);
         _dropPreview?.SetColor(config.Theme.BorderActive);
+        _resizeArrows?.SetColor(config.Theme.BorderActive);
     }
 
     private void OnConfigChanged(CosmicWinConfig config)
@@ -690,7 +697,7 @@ public partial class App : Application
         {
             try
             {
-                KeybindRegistrar.Register(_keyboardHook, _dispatcher, config, Panic, AdminPolicy);
+                KeybindRegistrar.Register(_keyboardHook, _dispatcher, _resizeArrows, config, Panic, AdminPolicy);
                 _animationEngine.UpdateFromConfig(config.Animations);
                 RegisterBeziers(config);
                 LoadWindowRules(config);

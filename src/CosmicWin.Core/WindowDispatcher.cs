@@ -343,6 +343,21 @@ public sealed class WindowDispatcher
     }
 
     /// <summary>
+    /// The tile <see cref="ResizeEdge"/> would act on now, with the edges that can move and
+    /// the DPI it is shown at. Null when the focused window is not tiled.
+    /// </summary>
+    public (CosmicWin.Layout.Rect Area, IReadOnlyList<CosmicWin.Layout.Direction> Edges, uint Dpi)? ResizeTarget()
+    {
+        var hwnd = NativeMethods.GetForegroundWindow();
+        var ws = _workspaceManager.GetActiveWorkspace(_workspaceManager.GetFocusedMonitorIndex());
+        var tile = ws?.Layout.FindTile(hwnd);
+        if (ws == null || tile == null) return null;
+
+        var edges = Enum.GetValues<CosmicWin.Layout.Direction>().Where(d => ws.Layout.CanMoveEdge(hwnd, d)).ToList();
+        return (tile.WindowRect, edges, NativeMethods.GetDpiForWindow(hwnd));
+    }
+
+    /// <summary>
     /// Move the focused window in the given direction, COSMIC-style:
     /// · Within the workspace: through the tiling tree (see LayoutTree.Move).
     /// · At the edge of the tree: to the adjacent monitor's active workspace.
