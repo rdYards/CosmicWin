@@ -833,6 +833,7 @@ public sealed class WindowDispatcher
         // Out of its layout first: the tiles it leaves close up, and no retile in the
         // meantime can show the window again before Windows has switched.
         _workspaceManager.RemoveWindow(hwnd);
+        window.HiddenByCosmicWin = true;
         NativeMethods.ShowWindow(hwnd, NativeMethods.SW_HIDE);
         PressRoute(route);
 
@@ -849,6 +850,7 @@ public sealed class WindowDispatcher
             {
                 if (!NativeMethods.IsWindow(hwnd)) return;
                 NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOW);
+                window.HiddenByCosmicWin = false;
                 _workspaceManager.AddWindowToActiveWorkspace(window); // joins the layout of the desktop it is on now
                 NativeMethods.ForceForegroundWindow(hwnd);
 
@@ -947,7 +949,8 @@ public sealed class WindowDispatcher
             var ws = _workspaceManager.GetActiveWorkspace(monitorIndex);
             if (ws == null) return;
 
-            if (ws.FocusedWindow != null && NativeMethods.IsWindow(ws.FocusedWindow.Handle))
+            // Focusing a window that was closed to the tray would open it again.
+            if (ws.FocusedWindow != null && NativeMethods.IsWindowVisible(ws.FocusedWindow.Handle))
             {
                 NativeMethods.ForceForegroundWindow(ws.FocusedWindow.Handle);
                 Logger.Instance.Debug($"Focused monitor {monitorIndex}: {ws.FocusedWindow}");
@@ -955,7 +958,7 @@ public sealed class WindowDispatcher
             else if (ws.Windows.Count > 0)
             {
                 var firstVisible = ws.Windows.FirstOrDefault(w =>
-                    !w.IsMinimized && NativeMethods.IsWindow(w.Handle));
+                    !w.IsMinimized && NativeMethods.IsWindowVisible(w.Handle));
                 if (firstVisible != null)
                 {
                     ws.FocusedWindow = firstVisible;
@@ -1078,7 +1081,7 @@ public sealed class WindowDispatcher
             int restored = 0;
             foreach (var w in ws.Windows)
             {
-                if (!NativeMethods.IsWindow(w.Handle)) continue;
+                if (!NativeMethods.IsWindowVisible(w.Handle)) continue; // gone, or in the tray
                 if (!w.IsMinimized && !NativeMethods.IsIconic(w.Handle)) continue;
 
                 NativeMethods.ShowWindow(w.Handle, NativeMethods.SW_RESTORE);
@@ -1285,7 +1288,7 @@ public sealed class WindowDispatcher
         int restored = 0;
         foreach (var hwnd in handles)
         {
-            if (!NativeMethods.IsWindow(hwnd)) continue;
+            if (!NativeMethods.IsWindowVisible(hwnd)) continue; // gone, or in the tray
 
             var tracked = ws.Windows.FirstOrDefault(w => w.Handle == hwnd);
             if (tracked == null) continue;

@@ -109,7 +109,7 @@ public sealed class TilingEngine
     /// Handles of windows that should currently occupy a tile.
     /// IsMinimized is only ever promoted to true here: EVENT_SYSTEM_MINIMIZESTART fires before
     /// the window is iconic, so resetting it from IsIconic() would race the minimize animation
-    /// and leave a blank tile. Only the MinimizeEnd hook clears it.
+    /// and leave a blank tile. The MinimizeEnd hook clears it, or the window being shown again.
     /// </summary>
     private static List<IntPtr> CollectTileableHandles(Workspace workspace)
     {
@@ -119,12 +119,18 @@ public sealed class TilingEngine
             if (NativeMethods.IsIconic(w.Handle))
                 w.IsMinimized = true;
 
-            if (!w.IsFloating && !w.IsFullscreen && !w.IsMinimized
-                && NativeMethods.IsWindow(w.Handle))
+            if (TakesTile(w, NativeMethods.IsWindowVisible(w.Handle)) && NativeMethods.IsWindow(w.Handle))
                 handles.Add(w.Handle);
         }
         return handles;
     }
+
+    /// <summary>
+    /// Should this window occupy a tile? Not while its app has hidden it, which is what closing
+    /// to the tray does. Windows on other virtual desktops still count as visible.
+    /// </summary>
+    public static bool TakesTile(ManagedWindow w, bool visible) =>
+        visible && !w.IsFloating && !w.IsFullscreen && !w.IsMinimized;
 
     // ──────────────── Applying the layout ────────────────
 

@@ -7,6 +7,11 @@ has a section in this file (see [docs/RELEASING.md](docs/RELEASING.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- An app that closes to the tray no longer leaves an empty tile behind: the other windows take
+  the space at once. Opened again, it goes back to its old place and size.
+
 ## [2.0.1] - 2026-12-15
 
 ### Changed

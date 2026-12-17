@@ -511,7 +511,7 @@ public sealed class WorkspaceManager
 
             // Re-focus current workspace window
             var currentWs = GetActiveWorkspace(monitorIndex);
-            if (currentWs?.FocusedWindow != null && NativeMethods.IsWindow(currentWs.FocusedWindow.Handle))
+            if (currentWs?.FocusedWindow != null && NativeMethods.IsWindowVisible(currentWs.FocusedWindow.Handle))
             {
                 NativeMethods.ForceForegroundWindow(currentWs.FocusedWindow.Handle);
             }
@@ -519,25 +519,19 @@ public sealed class WorkspaceManager
         }
         else
         {
-            // Show special workspace windows
+            // The retile brings its windows back from off-screen. One that is hidden was closed
+            // to the tray by its app and stays there.
             _specialWorkspaceVisible[monitorIndex] = true;
-            foreach (var w in specialWs.Windows)
-            {
-                if (!w.IsMinimized && NativeMethods.IsWindow(w.Handle) && !NativeMethods.IsWindowVisible(w.Handle))
-                {
-                    NativeMethods.ShowWindow(w.Handle, NativeMethods.SW_SHOWNOACTIVATE);
-                }
-            }
 
             RetileRequested?.Invoke(specialWs);
 
-            if (specialWs.FocusedWindow != null && NativeMethods.IsWindow(specialWs.FocusedWindow.Handle))
+            if (specialWs.FocusedWindow != null && NativeMethods.IsWindowVisible(specialWs.FocusedWindow.Handle))
             {
                 NativeMethods.ForceForegroundWindow(specialWs.FocusedWindow.Handle);
             }
-            else if (specialWs.Windows.Count > 0)
+            else if (specialWs.Windows.FirstOrDefault(w => NativeMethods.IsWindowVisible(w.Handle)) is { } first)
             {
-                NativeMethods.ForceForegroundWindow(specialWs.Windows[0].Handle);
+                NativeMethods.ForceForegroundWindow(first.Handle);
             }
             Logger.Instance.Info($"Special workspace on monitor {monitorIndex} shown");
         }
