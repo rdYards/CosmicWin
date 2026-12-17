@@ -30,6 +30,12 @@ public class ManagedWindow
     public bool WasTopmost { get; set; }
     public bool IsMinimized { get; set; }
 
+    /// <summary>The window was hidden and has not been seen visible since (closed to the tray).</summary>
+    internal bool IsHidden { get; set; }
+
+    /// <summary>CosmicWin hid the window itself, for a moment, and has to show it again.</summary>
+    internal bool HiddenByCosmicWin { get; set; }
+
     /// <summary>
     /// Saved bounds before going fullscreen or being tiled, for restoration.
     /// </summary>
@@ -76,6 +82,8 @@ public sealed class WindowTracker : IDisposable
     private IntPtr _eventHookMinimizeEnd;
     private IntPtr _eventHookMinimizeStart;
     private IntPtr _eventHookCloak;
+    private IntPtr _eventHookVisibility;
+    private NativeMethods.WinEventDelegate? _visibilityCallback;
     private NativeMethods.WinEventDelegate? _cloakCallback;
     private NativeMethods.WinEventDelegate? _createCallback;
     private NativeMethods.WinEventDelegate? _foregroundCallback;
@@ -118,6 +126,9 @@ public sealed class WindowTracker : IDisposable
 
     /// <summary>Fires on the UI thread when a tracked window is minimized.</summary>
     public event Action<IntPtr>? WindowMinimized;
+
+    /// <summary>Fires on the UI thread when a tracked window is hidden (closed to the tray) or shown again.</summary>
+    public event Action<IntPtr>? WindowVisibilityChanged;
 
     /// <summary>
     /// Windows showed or hid a window without the program asking for it, which is what a
@@ -187,14 +198,18 @@ public sealed class WindowTracker : IDisposable
                     NativeMethods.SetWindowPos(w.Handle, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0,
                         NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
 
+                // Closed to the tray by its app: give it its place back, but do not open it
+                bool keepHidden = !NativeMethods.IsWindowVisible(w.Handle) && !w.HiddenByCosmicWin;
+
                 // Restore original placement (handles maximized state, etc.)
                 var placement = w.OriginalPlacement;
                 if (placement.length > 0)
                 {
+                    if (keepHidden) placement.showCmd = NativeMethods.SW_HIDE;
                     NativeMethods.SetWindowPlacement(w.Handle, ref placement);
                     restored++;
                 }
-                else
+                else if (!keepHidden)
                 {
                     // Fallback: restore original bounds directly
                     var r = w.OriginalBounds;
@@ -208,8 +223,8 @@ public sealed class WindowTracker : IDisposable
                     }
                 }
 
-                // Make sure hidden windows are shown
-                if (!NativeMethods.IsWindowVisible(w.Handle))
+                // Make sure windows CosmicWin hid are shown
+                if (!keepHidden && !NativeMethods.IsWindowVisible(w.Handle))
                     NativeMethods.ShowWindow(w.Handle, NativeMethods.SW_SHOW);
 
                 // A window adopted while it was parked off-screen (left there by an earlier
@@ -265,6 +280,7 @@ public sealed class WindowTracker : IDisposable
         _minimizeEndCallback = OnWinEventMinimizeEnd;
         _minimizeStartCallback = OnWinEventMinimizeStart;
         _cloakCallback = OnWinEventCloak;
+        _visibilityCallback = OnWinEventVisibility;
 
         _eventHookCreate = NativeMethods.SetWinEventHook(
             NativeMethods.EVENT_OBJECT_CREATE, NativeMethods.EVENT_OBJECT_SHOW,
@@ -306,11 +322,18 @@ public sealed class WindowTracker : IDisposable
             IntPtr.Zero, _cloakCallback,
             0, 0, NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
 
+        // Shown / hidden by the program itself: closing to the tray only hides the window.
+        _eventHookVisibility = NativeMethods.SetWinEventHook(
+            NativeMethods.EVENT_OBJECT_SHOW, NativeMethods.EVENT_OBJECT_HIDE,
+            IntPtr.Zero, _visibilityCallback,
+            0, 0, NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+
         var hooks = new (string name, IntPtr handle)[]
         {
             ("create", _eventHookCreate), ("destroy", _eventHookDestroy), ("foreground", _eventHookForeground),
             ("move/size end", _eventHookMoveSizeEnd), ("minimize start", _eventHookMinimizeStart),
             ("minimize end", _eventHookMinimizeEnd), ("cloak", _eventHookCloak),
+            ("show/hide", _eventHookVisibility),
         };
         var missing = hooks.Where(h => h.handle == IntPtr.Zero).Select(h => h.name).ToList();
         if (missing.Count == 0)
@@ -844,6 +867,47 @@ public sealed class WindowTracker : IDisposable
         });
     }
 
+    /// <summary>
+    /// A tracked window was hidden or shown by its app. New windows are left to
+    /// <see cref="OnWinEventCreate"/>.
+    /// </summary>
+    private void OnWinEventVisibility(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
+        int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
+    {
+        if (idObject != NativeMethods.OBJID_WINDOW || idChild != NativeMethods.CHILDID_SELF)
+            return;
+
+        lock (_lock)
+        {
+            if (!_windows.TryGetValue(hwnd, out var w)) return;
+            // At once: a retile before the dispatcher gets to it may already take the tile away.
+            if (eventType == NativeMethods.EVENT_OBJECT_HIDE) w.IsHidden = true;
+        }
+
+        // Afterwards, and going by what the window is then: some apps hide and show in one go.
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            try
+            {
+                if (GetWindow(hwnd) is not { } w || !NativeMethods.IsWindow(hwnd)) return;
+
+                bool visible = NativeMethods.IsWindowVisible(hwnd);
+                if (visible && !w.IsHidden) return; // it was not away
+                w.IsHidden = !visible;
+                // Minimized, then hidden: it can come back without a minimize-end event.
+                if (visible) w.IsMinimized = NativeMethods.IsIconic(hwnd);
+
+                Logger.Instance.Debug($"Window {(visible ? "shown again" : "hidden by its app")}: {w}");
+                WindowVisibilityChanged?.Invoke(hwnd);
+            }
+            catch (Exception ex)
+            {
+                Logger.Instance.Error("Error in OnWinEventVisibility dispatcher", ex);
+            }
+        });
+    }
+
     private void OnWinEventMoveSizeEnd(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
         int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
@@ -938,6 +1002,7 @@ public sealed class WindowTracker : IDisposable
         if (_eventHookMinimizeStart != IntPtr.Zero) NativeMethods.UnhookWinEvent(_eventHookMinimizeStart);
         if (_eventHookMinimizeEnd != IntPtr.Zero) NativeMethods.UnhookWinEvent(_eventHookMinimizeEnd);
         if (_eventHookCloak != IntPtr.Zero) NativeMethods.UnhookWinEvent(_eventHookCloak);
+        if (_eventHookVisibility != IntPtr.Zero) NativeMethods.UnhookWinEvent(_eventHookVisibility);
 
         Logger.Instance.Info("Window event hooks removed");
     }

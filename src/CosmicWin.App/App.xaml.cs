@@ -228,6 +228,7 @@ public partial class App : Application
             _windowTracker.DesktopVisibilityChanged += QueueDesktopSync;
             _windowTracker.WindowRestored += hwnd => RetileWorkspaceOf(hwnd);
             _windowTracker.WindowMinimized += hwnd => RetileWorkspaceOf(hwnd);
+            _windowTracker.WindowVisibilityChanged += OnWindowVisibilityChanged;
             _windowTracker.WindowMoveSizeStart += OnWindowDragStart;
             _windowTracker.WindowMoveSizeEnd += OnWindowDragEnd;
 
@@ -747,6 +748,19 @@ public partial class App : Application
         _dispatcher.ForgetSwapMark(hwnd);
         _workspaceManager.RemoveWindow(hwnd);
         Logger.Instance.Debug($"Window removed: {hwnd}");
+    }
+
+    /// <summary>
+    /// An app hid its window (closed to the tray) or showed it again: its tile closes up, or it
+    /// goes back to its old place.
+    /// </summary>
+    private void OnWindowVisibilityChanged(IntPtr hwnd)
+    {
+        // Not for a closed scratchpad: tiling it would bring its windows into view.
+        if (_workspaceManager.FindWorkspaceForWindow(hwnd) is { } ws && _workspaceManager.IsActive(ws))
+            Retile(ws, animate: false);
+        // Windows shows it on the desktop in view, which may not be the one it was hidden on.
+        QueueDesktopSync();
     }
 
     private void OnFocusChanged(IntPtr hwnd)
